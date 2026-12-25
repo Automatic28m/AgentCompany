@@ -1,0 +1,34 @@
+// สำนักงานจำลองสำหรับตรวจหน้าจอ ใช้คำตอบที่เขียนไว้ ไม่เรียก Agent จริงและไม่ใช้โควตา: node tests/demo.ts
+import { join } from "node:path";
+import { createCompany, type AgentSpec } from "../server/company.ts";
+import { createHttp } from "../server/http.ts";
+import { openStore } from "../server/store.ts";
+import type { JobKind, Role } from "../server/types.ts";
+import { fakeProject, put, tmp } from "./helpers.ts";
+
+const port = Number(process.env.PORT ?? 4399), project = fakeProject(), store = openStore(":memory:"); project.name = "Demo project for checking the screens";
+let works = 0;
+const qa = (ok: boolean) => ({ verdict: ok ? "pass" : "fail", summary: ok ? "**Every criterion is met.**" : "- **Missing:** a test for `x`", criteria: [{ index: 1, passed: ok, evidence: "`ai/a.py:1`" }, { index: 2, passed: ok, evidence: ok ? "`pytest` passed" : "No test found" }], findings: ok ? [] : [{ category: "tests", file: "ai/a.py", line: 1, text: "The new value of `x` has no test" }] });
+const reply: Record<string, (s: AgentSpec) => object> = {
+  hire: () => ({ positions: (["pm", "cto", "ai_engineer", "software_engineer", "qa", "release", "research", "secretary", "writer"] as Role[]).map((role) => ({ role, reason: "Needed for the 85% accuracy target", qualification: "Direct experience", model: "claude-sonnet-5-6", writable: ["ai/", "infra/"] })) }),
+  calibrate: () => ({ findings: [8, 14, 20].map((line) => ({ category: "logic", file: "service/alarm.py", line, text: "" })) }),
+  plan: () => ({ summary: "**Goal:** change the constant and add a test.\n\n### Next steps\n1. Set `x` in `ai/a.py:1`.\n2. Add a test for the new value:\n   - normal case\n   - missing value\n\n**This task:** the AI engineer changes `ai/` only.", assignee: "ai_engineer", criteria: ["x is 2"], research_question: "", risks: "- **Scope:** affects one module (`ai/a.py:1`).\n- **Schedule:** `docs/Schedule.md` still has *TBD* dates.\n\n| Item | Now | Target |\n|---|---|---|\n| x | 1 | 2 |", subtasks: [] }), criteria: () => ({ criteria: ["`ai/a.py` sets **x = 2**", "A test covers the new value and `pytest ai/` passes"], note: "" }), design: () => ({ approach: "Change one line in ai/a.py", concerns: "" }),
+  work: (s) => { works++; put(s.cwd, { "ai/a.py": works === 1 ? "x = 2\n" : "x = 2\n# checked\n" }); return { summary: "Changed the value of x", remaining: [], message: works === 1 ? { to: "cto", type: "ask", text: "Is x measured in seconds?" } : null }; },
+  reply: () => ({ answer: "Yes, seconds, as the contract says" }), qa: () => qa(works > 2), release_note: () => ({ branch: "fix/ai-x", title: "fix(ai): set x", body: "## What\n\n- Set x to 2", commit_message: "fix(ai): set x" }),
+  propose: () => ({ recommended: 1, options: [{ title: "Reduce false alarms", goal: "False alarms per hour", evidence: "docs/PRD.md", reason: "Affects users the most", cost: "1 medium task", risk: "May lower recall" }] }), ask: () => ({ answer: "Work is on plan", references: ["ai/a.py"] }),
+  report: (s) => /formal Thai/.test(s.prompt) ? { title: "ระบบค้นหาคำตอบถูกต้อง 83% ซึ่งต่ำกว่าเป้าหมาย 2 จุด", body: "## ค่า Recall ต่ำกว่าเป้าหมาย 2 จุด จึงขออนุมัติให้เก็บข้อมูลเพิ่ม\n\nระบบค้นหาคำตอบถูกต้อง **83%** จากเป้าหมาย 85% [1] ซึ่งดีขึ้นจากรอบก่อนที่ได้ 79% ข้อมูลที่มีเพียง 4 แหล่งอาจเป็นสาเหตุของช่องว่างนี้\n\n- **สิ่งที่ขอให้ตัดสินใจ:** อนุมัติการเก็บข้อมูลจากแหล่งที่ 5\n- **เหตุผล:** ข้อมูลปัจจุบันมาจากแหล่งข้อมูลเพียงแหล่งเดียว\n\n## ผลทดสอบทุกตัวดีขึ้นจากรอบก่อน แต่ยังมีผลลัพธ์ผิด\n\n| ตัวชี้วัด | รอบก่อน | รอบนี้ | เป้าหมาย |\n|---|---|---|---|\n| Recall | 79% | 83% | 85% |\n| ผลลัพธ์ผิดต่อชั่วโมง | 1.4 | 0.9 | 0.5 |\n\nผลลัพธ์ผิดลดลงหลังแก้ `ai/a.py` [2] แต่ยังไม่ได้พิสูจน์ว่าเป็นสาเหตุเดียว", sources: ["docs/c.md:1", "ai/a.py:1"] } : { title: "Search recall reached 83%, 2 points short of the target", body: "## Recall is 2 points short, so we ask to collect one more data source\n\nThe system finds **83%** of relevant items against a target of 85% [1], up from 79% last round. Having only 4 data sources may explain the gap.\n\n- **Decision needed:** approve collecting a fifth data source.\n\n## Every measure improved, but false alarms remain above target\n\n| Measure | Before | Now | Target |\n|---|---|---|---|\n| Recall | 79% | 83% | 85% |\n| False alarms per hour | 1.4 | 0.9 | 0.5 |", sources: ["docs/c.md:1", "ai/a.py:1"] },
+  meeting: () => ({ opinion: "I agree that we should test before tuning the model" }), meeting_summary: () => ({ decisions: ["Test before tuning the model"], conflicts: [], actions: ["The PM prepares the task"] }), harness: () => ({ worthwhile: true, role: "ai_engineer", rule: "Add a test whenever a constant changes", reason: "QA found it twice" }),
+};
+const company = createCompany({
+  store, projects: [project], workspaces: tmp(), data: tmp(), drafts: tmp(), preflight: async () => ({ ok: true }), prepareEnv: async () => new Map(), runChecks: async () => [{ name: "ai-tests", ok: true, before: "0 problems, 58 passed", after: "0 problems, 58 passed", detail: "58 passed" }],
+  prepareRelease: async () => ({ release: { hash: "h", commit: "c0ffee", base: "b", branch: "fix/ai-x", title: "fix(ai): set x", body: "## What\n\n- Set x to 2", author: "CEO <ceo@example.com>", scans: [{ name: "Team PR guard", ok: true, detail: "" }, { name: "Gitleaks", ok: true, detail: "" }] }, clone: "/clone", moved: false }), publishRelease: async () => "https://example.com/pull/7",
+  agent: (s) => {
+    let stop!: () => void; const wait = Number(process.env.DEMO_MS ?? 4000);
+    const stopped = new Promise<"stop">((r) => (stop = () => r("stop")));
+    const beat = setInterval(() => store.append({ projectId: project.id, taskId: s.job.taskId, employeeId: s.job.employeeId, kind: "action", text: ["Reading docs/PRD.md", "Searching files for threshold", "Running python -m pytest"][Math.floor(Math.random() * 3)]!, data: null }), 900);
+    const done = Promise.race([stopped, new Promise<"ok">((r) => setTimeout(r, wait, "ok"))]).then((x) => { clearInterval(beat); if (x === "stop") return { outcome: "stopped" as const, output: null, text: "" }; store.setMeta("quota", { fiveHour: 0.31, sevenDay: 0.22, fiveHourResetsAt: 9e9, sevenDayResetsAt: 9e9, usingOverage: false, measuredAt: Math.floor(Date.now() / 1000) }); return { outcome: "completed" as const, output: reply[s.job.kind as JobKind]!(s), text: "" }; });
+    return { done, stop: async () => { stop(); await done; } };
+  },
+});
+if (process.env.DEMO_TEAM) for (const r of ["pm", "cto", "ai_engineer", "software_engineer", "qa", "release", "research", "secretary", "writer"] as Role[]) { const e = company.addEmployee(project.id, r); if (r === "qa") store.put("employees", { ...e, calibration: { found: 3, planted: 3, at: "" } }); }
+createHttp({ company, store, web: join(import.meta.dirname, "..", process.env.HQ_DIST ?? "out"), token: "demo", port }).listen(port, "127.0.0.1", () => console.log(`http://127.0.0.1:${port}/#token=demo`));

@@ -1,0 +1,69 @@
+# Headquarters
+
+A software company whose employees are AI agents and whose CEO is the user. It runs on one Mac and uses an existing Claude plan.
+
+## Starting and stopping
+
+Requirements: macOS, Node.js 24, Claude Code (signed in), GitHub CLI (signed in) and Gitleaks. Set `HQ_PORT` to use a port other than 4310.
+
+```sh
+cd hq             # inside the cloned folder
+npm install      # first time only
+npm run add-project -- /path/to/your/repository   # once for each project
+npm run build    # first time, and after changing the web page (stop the office first)
+npm start        # starts the office and opens the browser
+```
+
+Press Ctrl+C to stop. Work in progress is paused and can continue after a restart. The link contains a code that changes at every start, so do not share it.
+
+## Getting started
+
+1. Select "Ask HR to propose a team" and approve each position. Work can start once a Project Manager, QA, a Release Engineer and at least one engineer have been hired.
+2. The system calibrates QA with code that contains planted defects. QA must find all of them before reviewing real work.
+3. Assign a task, check the plan and the acceptance criteria, then approve.
+4. Review the changes and the check results. Then approve the push, push it yourself, or send it back for changes.
+
+## The office
+
+| Action | How |
+|---|---|
+| Turn and tilt | Drag, use the two sliders, or drag the compass |
+| Zoom | Mouse wheel, two fingers on the trackpad, or the + and − buttons |
+| Move | Arrow keys, or hold Shift and drag. After you click inside a panel, the arrow keys scroll that panel until you click the office |
+| Select an employee | Click. Hold Shift to select several |
+| Give an order | Right-click |
+
+- The windows show Bangkok's Chao Phraya River. The light follows the real position of the sun in Bangkok. Select the clock to preview another time of day.
+- "Reports" lets you ask any employee for a PDF report, in English or Thai. The employee only reads the project, and the finished file comes back to your Inbox. Files are kept in `hq/data/reports/`. The PDF is printed by a Chromium-based browser on this Mac, such as Google Chrome; set `HQ_BROWSER` to choose one. Install the TH Sarabun New font for the intended look; without it, a standard font is used.
+- You can attach up to 5 pictures to a task, a question, a report request or a "Send back for changes" note: paste with Cmd+V, drop the files on the text box, or select "Add pictures". Large pictures are made smaller, and hidden data such as the location is removed. Copies are kept in `hq/data/pictures/`.
+- "Employees" lists everyone, with a detail page and a leaderboard for output, quality and efficiency. An employee without data is not ranked.
+- Employees without work go to the Break Room for coffee or a game, and walk back to their desks when work arrives. They stop moving after a minute without mouse or keyboard input, which saves the GPU.
+- "2D view" turns the 3D scene off completely.
+
+## Testing
+
+```sh
+npm test                               # uses no quota
+npm run test:live                      # uses real agents and your first project; HQ_PROJECT=<id> picks another
+HQ_TASK="..." npm run test:live        # also completes one small real task, without pushing
+DEMO_TEAM=1 node tests/demo.ts         # demo office, uses no quota
+```
+
+To try a new web page without touching the office in use, build it with `HQ_DIST=.preview npx next build` and run the demo with the same variable.
+
+## Troubleshooting
+
+| Problem | Solution |
+|---|---|
+| The session code has expired | Open the latest link shown in Terminal |
+| The sign-in has expired | Open Claude Code, run `/login`, then select "Resume work" |
+| Work stopped because of the quota | Wait for the time shown. The system continues by itself |
+| The safeguards are incomplete | Agents do not start. Read the failed items in Live activity |
+| There are already 3 working copies | Deliver or cancel an unfinished task first |
+
+## Where data is kept
+
+- `hq/data/`: the company database
+- `workspaces/`: working copies, the library and installed packages
+- `drafts/`: documents accepted by the CEO
+- `projects/<name>/project.yaml`: project registration files. Git ignores them, so they are never published

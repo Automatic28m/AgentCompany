@@ -1,0 +1,45 @@
+# Example registration file. The easiest way to create a real one, from the hq folder:
+#   npm run add-project -- /path/to/your/repository
+# Each project has its own folder: projects/<id>/project.yaml. Git ignores those folders,
+# so your projects are never published with the company.
+
+id: my-app                     # lower case letters, numbers and hyphens
+name: My App
+client: The CEO
+
+location:
+  root: /path/to/my-app        # protected folder; use the parent if related files sit next to the repository
+  repo: /path/to/my-app        # the Git repository
+  base_branch: main
+
+read_first: [README.md]        # documents employees read first, relative to repo
+read_first_outside_repo: []    # text files outside the repository, relative to root
+
+areas:
+  owned_by_ceo: [src/, tests/] # folders employees may be allowed to change
+  owned_by_teammates: []
+  shared: [package.json]       # needs your permission
+
+permissions:
+  denied_paths:                # employees never receive these files
+    - "**/.env"
+    - "**/.env.*"
+    - "**/private/**"
+  denied_paths_except:
+    - "**/.env.example"
+
+# Optional: folders under root but outside the repository that employees may read as copies.
+# kind is documents or dataset. summarise lists metadata fields the system counts.
+# shared_folders:
+#   - { path: reports, kind: documents }
+#   - { path: data, kind: dataset, summarise: [label] }
+
+quality_targets: {}
+
+checks:                        # run in a sandbox without network access; setup may install packages
+  - name: tests
+    path: "."
+    setup: npm ci
+    run: npm test
+
+team_pr_guard: false           # true only if the repository has tools/pr-guard

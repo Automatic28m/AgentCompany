@@ -1,0 +1,19 @@
+node_modules/
+.next/
+hq/out/
+hq/.preview/
+hq/data/
+workspaces/
+reference/
+my idea/
+.DS_Store
+._*
+*.tsbuildinfo
+next-env.d.ts
+drafts/
+
+# Your own projects and notes stay on this computer
+projects/*
+!projects/project.example.yaml
+docs/design/
+docs/plans/
