@@ -34,7 +34,7 @@ const qa = obj({
 export const SCHEMAS: Record<Exclude<JobKind, "checks" | "prepare">, object> = {
   hire: obj({ positions: list(obj({ role, reason: str, qualification: str, model: { type: "string", enum: Object.keys(MODELS) }, writable: list(str) })) }),
   calibrate: qa, qa,
-  plan: obj({ summary: str, assignee: { type: "string", enum: ["ai_engineer", "software_engineer", "writer"] }, criteria: list(str, 8), research_question: str, risks: str, subtasks: list(obj({ title: str, brief: str }), 5) }),
+  plan: obj({ questions: list(obj({ question: str, why: str, recommended: str }), 5), summary: str, assignee: { type: "string", enum: ["ai_engineer", "software_engineer", "writer"] }, steps: list(obj({ title: str, detail: str }), 7), criteria: list(str, 8), research_question: str, risks: str, subtasks: list(obj({ title: str, brief: str }), 5) }),
   criteria: obj({ criteria: list(str, 8), note: str }),
   research: obj({ summary: str, sources: list(str) }), design: obj({ approach: str, concerns: str }),
   work: obj({ summary: str, remaining: list(str), message: { anyOf: [{ type: "null" }, obj({ to: role, type: { type: "string", enum: ["ask", "dispute", "blocked"] }, text: str })] } }),

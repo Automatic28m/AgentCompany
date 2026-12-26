@@ -20,7 +20,7 @@ Press Ctrl+C to stop. Work in progress is paused and can continue after a restar
 
 1. Select "Ask HR to propose a team" and approve each position. Work can start once a Project Manager, QA, a Release Engineer and at least one engineer have been hired.
 2. The system calibrates QA with code that contains planted defects. QA must find all of them before reviewing real work.
-3. Assign a task, check the plan and the acceptance criteria, then approve.
+3. Assign a task. If the goal is unclear, the PM asks up to 5 questions first, once per task, each with a recommended answer. Check the plan and the acceptance criteria, then approve.
 4. Review the changes and the check results. Then approve the push, push it yourself, or send it back for changes.
 
 ## The office
@@ -35,6 +35,8 @@ Press Ctrl+C to stop. Work in progress is paused and can continue after a restar
 
 - The windows show Bangkok's Chao Phraya River. The light follows the real position of the sun in Bangkok. Select the clock to preview another time of day.
 - "Reports" lets you ask any employee for a PDF report, in English or Thai. The employee only reads the project, and the finished file comes back to your Inbox. Files are kept in `hq/data/reports/`. The PDF is printed by a Chromium-based browser on this Mac, such as Google Chrome; set `HQ_BROWSER` to choose one. Install the TH Sarabun New font for the intended look; without it, a standard font is used.
+- Reports follow your own method when `~/.claude/skills/clear-presentation/SKILL.md` exists. Set `HQ_REPORT_GUIDE` to use another text file. The file is read again for each report, and Live activity shows which method was used. Without a file, the built-in report rules apply.
+- Reports can contain bar and line charts. Employees supply the numbers, and the system draws the chart.
 - You can attach up to 5 pictures to a task, a question, a report request or a "Send back for changes" note: paste with Cmd+V, drop the files on the text box, or select "Add pictures". Large pictures are made smaller, and hidden data such as the location is removed. Copies are kept in `hq/data/pictures/`.
 - "Employees" lists everyone, with a detail page and a leaderboard for output, quality and efficiency. An employee without data is not ranked.
 - Employees without work go to the Break Room for coffee or a game, and walk back to their desks when work arrives. They stop moving after a minute without mouse or keyboard input, which saves the GPU.

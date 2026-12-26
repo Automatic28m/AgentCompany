@@ -27,13 +27,13 @@ export function createHttp(o: { company: Company; store: Store; web: string; tok
   const authed = (h = "") => { const got = Buffer.from(h); return got.length === want.length && timingSafeEqual(got, want); };
   type Handler = (b: any, id: string) => unknown;
   const post: Record<string, Handler> = {
-    "tasks": (b) => ({ id: c.assign(b).id }), "tasks/:id/approve": (b, id) => c.approvePlan(id, b), "tasks/:id/decide": (b, id) => c.decide(id, b), "tasks/:id/grant": (_, id) => c.grantViolations(id),
+    "tasks": (b) => ({ id: c.assign(b).id }), "tasks/:id/approve": (b, id) => c.approvePlan(id, b), "tasks/:id/answer": (b, id) => c.answerPlan(id, b), "tasks/:id/revise": (b, id) => c.revisePlan(id, String(b.note ?? "")), "tasks/:id/decide": (b, id) => c.decide(id, b), "tasks/:id/grant": (_, id) => c.grantViolations(id),
     "tasks/:id/pause": (_, id) => c.pauseTask(id), "tasks/:id/resume": (_, id) => c.resumeTask(id), "tasks/:id/cancel": (_, id) => c.cancelTask(id),
     "jobs/:id/resume": (_, id) => c.queue.resume(id), "jobs/:id/cancel": (_, id) => c.cancelJob(id),
     "stop-all": () => c.queue.stopAll(), "release": () => c.queue.release(), "refresh-prs": () => c.pollPrs(),
     "hiring": (b) => c.requestHiring(b.projectId, String(b.note ?? "")), "hires/:id": (b, id) => c.decideHire(id, b.ok === true, { model: b.model }), "calibrate": (b) => c.calibrate(b.projectId),
     "proposals": (b) => c.requestProposal(b.projectId, String(b.note ?? "")), "proposals/:id": (b, id) => c.chooseProposal(id, b.index ?? null, b.size),
-    "improvements/:id": (b, id) => c.decideImprovement(id, b.ok === true), "ask": (b) => c.ask(b.employeeId, String(b.text ?? ""), b.pictures), "reports": (b) => c.requestReport(b), "reports/:id/seen": (_, id) => c.seeReport(id), "reports/:id/render": async (_, id) => { await c.makePdf(id); }, "meetings": (b) => c.meet(b.projectId, String(b.topic ?? ""), Array.isArray(b.attendees) ? b.attendees : []),
+    "improvements/:id": (b, id) => c.decideImprovement(id, b.ok === true), "ask": (b) => c.ask(b.employeeId, String(b.text ?? ""), b.pictures, { follows: b.follows, about: b.about }), "questions/:id/seen": (_, id) => c.seeAnswer(id), "reports": (b) => c.requestReport(b), "reports/:id/seen": (_, id) => c.seeReport(id), "reports/:id/render": async (_, id) => { await c.makePdf(id); }, "meetings": (b) => c.meet(b.projectId, String(b.topic ?? ""), Array.isArray(b.attendees) ? b.attendees : []),
   };
   const get: Record<string, (q: URLSearchParams, id: string) => unknown> = {
     "state": () => c.state(), "tasks/:id/events": (_, id) => store.eventsForTask(id), "tasks/:id/diff": (q, id) => ({ diff: c.changeDiff(id, q.get("path") ?? "") }), "report": (q) => ({ text: c.report(q.get("projectId") ?? "") }),
