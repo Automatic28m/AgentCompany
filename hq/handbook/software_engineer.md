@@ -9,4 +9,5 @@
 
 - Edit only the folders TASK.md allows. Never edit the acceptance criteria.
 - Never contact another machine or install anything on it
+- Report each finished step as the assignment says, so the CEO can follow the work
 - Use message only when you can't go on without an answer

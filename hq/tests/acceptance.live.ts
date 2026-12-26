@@ -29,6 +29,7 @@ test("งานจริง 1 ชิ้นครบวงจรจนถึง�
     for (const r of ["pm", "qa", engineer, "release"] as Role[]) c.addEmployee(project.id, r);
     c.calibrate(project.id); await until(() => !!store.get("employees", `${project.id}-qa`)!.calibration, "Calibrate QA"); const cal = store.get("employees", `${project.id}-qa`)!.calibration!; console.log("QA", cal); assert.equal(cal.found, cal.planted);
     const { id } = c.assign({ projectId: project.id, title: order!.slice(0, 80), brief: order!, size: "s" }), t = () => store.get("tasks", id)!;
+    await until(() => /^Waiting for the CEO to (approve|answer)/.test(t().reason) || t().status === "failed", "คำถามหรือแผน"); if (t().questions?.length) { console.log(t().questions); c.answerPlan(t().id, {}); }
     await until(() => t().reason === "Waiting for the CEO to approve the plan" || t().status === "failed", "แผน"); assert.equal(t().status, "proposed", t().reason); console.log(t().criteria.map((x) => x.text));
     const work = join(workspaces, id, "work"); c.approvePlan(id, {});
     await until(() => store.list("jobs").some((j) => j.kind === "work" && j.status === "running") && store.eventsForTask(id).some((e) => e.kind === "action" && /^(Running|Reading|Editing)/.test(e.text) && e.employeeId?.endsWith(engineer)), "เริ่มลงมือ");

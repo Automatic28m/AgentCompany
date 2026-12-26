@@ -32,6 +32,10 @@ export type Release = {
   scans: { name: string; ok: boolean; detail: string }[]; command?: string;
   message?: string; onto?: string | null; // ข้อความ commit และ commit เดิมบน GitHub ที่งานนี้ต่อยอด
 };
+/** คำถามของ PM ก่อนวางแผน พร้อมคำตอบที่แนะนำ */
+export type PlanQuestion = { question: string; why: string; recommended: string };
+/** ขั้นตอนลงมือทำที่ CEO อนุมัติ done คือสิ่งที่วิศวกรแจ้ง ไม่ใช่ผลตรวจ */
+export type Step = { title: string; detail: string; done: boolean };
 export type Task = {
   id: string; number: number; projectId: string; employeeId: string; title: string; brief: string; size: "s" | "m" | "l";
   criteria: Criterion[]; status: TaskStatus; stage: Stage; reason: string; rework: number; sessionId: string | null;
@@ -39,6 +43,8 @@ export type Task = {
   release: Release | null; prUrl: string | null; prState: string | null; createdAt: string; updatedAt: string;
   grant: string[]; subtasks: { title: string; brief: string }[]; researchQuestion: string; research: string; approach: string; risks: string;
   pushed: Release | null; violations: string[]; summary: string; planApproved?: boolean; pictures?: string[];
+  questions?: PlanQuestion[]; answers?: { question: string; answer: string }[]; /** ถามได้รอบเดียวต่องาน */ asked?: boolean;
+  steps?: Step[]; /** รอบที่ลงมือทำ เริ่มที่ 1 */ round?: number; /** งานเดิมที่รอบนี้ทำต่อ */ follows?: string;
   metrics: { startedAt: string | null; firstPassChecks: boolean | null; qaFound: number; quota: number; runs: number };
 };
 export type JobKind = "hire" | "calibrate" | "plan" | "criteria" | "research" | "design" | "work" | "checks" | "qa" | "release_note" | "prepare"
@@ -65,7 +71,7 @@ export type Meeting = {
   turns: { employeeId: string; round: number; text: string }[];
   summary: { decisions: string[]; conflicts: string[]; actions: string[] } | null;
 };
-export type Question = { id: string; projectId: string; at: string; employeeId: string; text: string; answer: string | null; failed?: boolean; pictures?: string[] };
+export type Question = { id: string; projectId: string; at: string; employeeId: string; text: string; answer: string | null; failed?: boolean; pictures?: string[]; /** คำถามแรกของบทสนทนา */ thread?: string; /** งานที่ถามถึง */ about?: string; /** false คือมีคำตอบแล้วแต่ CEO ยังไม่ได้อ่าน */ seen?: boolean };
 export type Report = {
   id: string; projectId: string; at: string; employeeId: string; topic: string; lang: "en" | "th"; layout: "pages" | "document";
   title: string; body: string; sources: string[]; status: "writing" | "ready" | "failed"; error: string; seen: boolean; pictures?: string[];
