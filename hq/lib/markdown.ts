@@ -1,6 +1,6 @@
 /** ข้อความจากพนักงานเป็น Markdown แยกเป็นโครงสร้างก่อนแสดง ไม่สร้าง HTML จากข้อความโดยตรง จึงแทรกโค้ดเข้าหน้าเว็บไม่ได้ */
 export type Inline = { t: "text"; v: string } | { t: "code"; v: string } | { t: "bold"; c: Inline[] } | { t: "italic"; c: Inline[] } | { t: "link"; href: string; c: Inline[] };
-export type Block = { t: "p"; lines: Inline[][] } | { t: "h"; c: Inline[] } | { t: "list"; start: number | null; items: Block[][] } | { t: "code"; v: string } | { t: "quote"; c: Block[] } | { t: "table"; head: Inline[][]; rows: Inline[][][] } | { t: "hr" };
+export type Block = { t: "p"; lines: Inline[][] } | { t: "h"; c: Inline[] } | { t: "list"; start: number | null; items: Block[][] } | { t: "code"; v: string; lang?: string } | { t: "quote"; c: Block[] } | { t: "table"; head: Inline[][]; rows: Inline[][][] } | { t: "hr" };
 
 // ไม่ถือว่า _ เป็นตัวเอียง และไม่ถือว่า **/ เป็นตัวหนา เพราะพบบ่อยในชื่อไฟล์
 const INLINE = /(`+)(.+?)\1(?!`)|\*\*(?=[^\s*/])(.+?)(?<=\S)\*\*|(?<![\w*])\*(?=[^\s*/])([^*\n]*[^\s*])\*(?![\w*])|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>)`*]*[^\s<>)`*.,;:!?])/;
@@ -23,7 +23,7 @@ export function blocks(text: string): Block[] {
   while (i < lines.length) {
     const l = lines[i]!, fence = FENCE.exec(l), head = HEAD.exec(l), item = ITEM.exec(l);
     if (!l.trim()) i++;
-    else if (fence) { const body: string[] = []; for (i++; i < lines.length && !lines[i]!.trimStart().startsWith(fence[1]!); i++) body.push(lines[i]!); i++; out.push({ t: "code", v: body.join("\n") }); }
+    else if (fence) { const body: string[] = []; for (i++; i < lines.length && !lines[i]!.trimStart().startsWith(fence[1]!); i++) body.push(lines[i]!); i++; const lang = l.trim().replace(/^[`~]+/, "").trim().toLowerCase(); out.push({ t: "code", v: body.join("\n"), ...(lang ? { lang } : {}) }); }
     else if (head) { out.push({ t: "h", c: inline(head[1]!) }); i++; }
     else if (RULE.test(l)) { out.push({ t: "hr" }); i++; }
     else if (QUOTE.test(l)) { const body: string[] = []; for (; i < lines.length && QUOTE.test(lines[i]!); i++) body.push(lines[i]!.replace(QUOTE, "")); out.push({ t: "quote", c: blocks(body.join("\n")) }); }

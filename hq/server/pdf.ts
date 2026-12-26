@@ -4,17 +4,20 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { type Block, type Inline, blocks } from "../lib/markdown.ts";
+import { CHART_CSS, chartHtml } from "./chart.ts";
 import type { Report } from "./types.ts";
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const spans = (c: Inline[]): string => c.map((x) => x.t === "text" ? esc(x.v) : x.t === "code" ? `<code>${esc(x.v)}</code>` : x.t === "bold" ? `<b>${spans(x.c)}</b>` : x.t === "italic" ? `<i>${spans(x.c)}</i>` : `<a href="${esc(x.href)}">${spans(x.c)}</a>`).join("");
-const part = (b: Block): string => {
+type Look = { lang: "en" | "th"; wide: boolean };
+const part = (b: Block, k: Look): string => {
+  const inner = (x: Block) => part(x, k);
   switch (b.t) {
     case "p": return `<p>${b.lines.map(spans).join("<br>")}</p>`;
     case "h": return `<h2>${spans(b.c)}</h2>`;
-    case "list": { const li = b.items.map((x) => `<li>${x.map(part).join("")}</li>`).join(""); return b.start === null ? `<ul>${li}</ul>` : `<ol start="${b.start}">${li}</ol>`; }
-    case "code": return `<pre>${esc(b.v)}</pre>`;
-    case "quote": return `<blockquote>${b.c.map(part).join("")}</blockquote>`;
+    case "list": { const li = b.items.map((x) => `<li>${x.map(inner).join("")}</li>`).join(""); return b.start === null ? `<ul>${li}</ul>` : `<ol start="${b.start}">${li}</ol>`; }
+    case "code": return b.lang === "chart" ? chartHtml(b.v, k.lang, k.wide) : `<pre>${esc(b.v)}</pre>`;
+    case "quote": return `<blockquote>${b.c.map(inner).join("")}</blockquote>`;
     case "table": return `<table><thead><tr>${b.head.map((h) => `<th>${spans(h)}</th>`).join("")}</tr></thead><tbody>${b.rows.map((r) => `<tr>${r.map((v) => `<td>${spans(v)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
     case "hr": return "";
   }
@@ -30,7 +33,7 @@ const WORDS = { en: { by: "Prepared by", sources: "Sources" }, th: { by: "จั
 export function reportHtml(r: Pick<Report, "title" | "body" | "sources" | "lang" | "layout" | "at">, by: string, project: string): string {
   const w = WORDS[r.lang], wide = r.layout === "pages", date = new Date(r.at).toLocaleDateString(r.lang === "th" ? "th-TH" : "en-GB", { dateStyle: "long", timeZone: "Asia/Bangkok" });
   const page = `@page{size:A4${wide ? " landscape" : ""};margin:${wide ? "16mm 20mm" : "20mm 18mm"};@bottom-right{content:counter(page) " / " counter(pages);font:13pt "TH Sarabun New",sans-serif;color:#52667a}}${wide ? "h2~h2{break-before:page;margin-top:0;padding-top:4pt}" : ""}`;
-  return `<!doctype html><html lang="${r.lang}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(r.title)}</title><style>${page}${CSS}</style></head><body><h1>${esc(r.title)}</h1><p class="meta">${esc(project)}<br>${w.by} ${esc(by)} · ${esc(date)}</p>${blocks(r.body).map(part).join("")}${r.sources.length ? `<h2>${w.sources}</h2><ol>${r.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}</body></html>`;
+  return `<!doctype html><html lang="${r.lang}"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${esc(r.title)}</title><style>${page}${CSS}${CHART_CSS}</style></head><body><h1>${esc(r.title)}</h1><p class="meta">${esc(project)}<br>${w.by} ${esc(by)} · ${esc(date)}</p>${blocks(r.body).map((b) => part(b, { lang: r.lang, wide })).join("")}${r.sources.length ? `<h2>${w.sources}</h2><ol>${r.sources.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>` : ""}</body></html>`;
 }
 
 /** เบราว์เซอร์ตระกูล Chromium ที่มีอยู่ในเครื่อง ใช้พิมพ์หน้าเป็น PDF โดยไม่ต้องติดตั้งโปรแกรมเพิ่มในโปรเจกต์ */
