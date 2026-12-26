@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canStart, createQueue } from "../server/queue.ts";
+import { canStart, createQueue, limitOf } from "../server/queue.ts";
 import { openStore } from "../server/store.ts";
 import type { Job, Quota } from "../server/types.ts";
 
@@ -11,6 +11,9 @@ test("เกณฑ์โควตา 70% และ 80%", () => {
   assert.equal(canStart(quota(0.7, 0.1), now).ok, false); assert.equal(canStart(quota(0.1, 0.8), now).ok, false);
   assert.equal(canStart({ ...quota(0.95, 0.1), fiveHourResetsAt: now - 1 }, now).ok, true);
   assert.equal(canStart({ ...quota(0, 0), usingOverage: true }, now).ok, false);
+  assert.deepEqual([undefined, "", "abc", "0", "100", "95"].map(limitOf), [0.7, 0.7, 0.7, 0.7, 0.7, 0.95]);
+  assert.equal(canStart(quota(0.74, 0.1), now, 0.95).ok, true); assert.equal(canStart(quota(0.95, 0.1), now, 0.95).ok, false);
+  assert.equal(canStart(quota(0.1, 0.8), now, 0.95).ok, false); assert.equal(canStart({ ...quota(0.1, 0.1), usingOverage: true }, now, 0.95).ok, false);
 });
 function setup(q: Quota | null = null) {
   const store = openStore(":memory:"); if (q) store.setMeta("quota", q);

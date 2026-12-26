@@ -3,11 +3,14 @@ import type { RunResult } from "./runner.ts";
 import type { Store } from "./store.ts";
 import type { Job, Quota } from "./types.ts";
 
-const LIMIT_5H = 0.7, LIMIT_7D = 0.8;
+const LIMIT_7D = 0.8;
+/** CEO ขยับเพดานรอบ 5 ชั่วโมงได้เฉพาะการเปิดแอปครั้งนั้น สูงสุด 95% ค่าที่ผิดใช้ 70% ตามเดิม */
+export const limitOf = (v?: string) => { const n = Number(v); return n >= 10 && n <= 95 ? n / 100 : 0.7; };
+const LIMIT_5H = limitOf(process.env.HQ_QUOTA_5H);
 const NO_AGENT: Job["kind"][] = ["checks", "prepare"];
 const URGENT: Job["kind"][] = ["ask", "meeting", "meeting_summary"]; // CEO กำลังรอคำตอบ
 
-export function canStart(q: Quota | null, nowSec: number): { ok: true } | { ok: false; reason: string; retryAt: number } {
+export function canStart(q: Quota | null, nowSec: number, limit = LIMIT_5H): { ok: true } | { ok: false; reason: string; retryAt: number } {
   if (!q) return { ok: true };
   const time = (s: number) => new Date(s * 1000).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" });
   const block = (why: string, retryAt: number) => ({ ok: false as const, reason: `${why}. New work can start after ${time(retryAt)}`, retryAt });
@@ -15,7 +18,7 @@ export function canStart(q: Quota | null, nowSec: number): { ok: true } | { ok: 
   const spent = [...(q.sevenDay >= 0.99 ? [q.sevenDayResetsAt] : []), q.fiveHourResetsAt].filter((at) => at > nowSec);
   if (q.usingOverage && spent.length) return block("The plan's quota is used up", Math.max(...spent));
   if (q.sevenDay >= LIMIT_7D && q.sevenDayResetsAt > nowSec) return block("The 7-day quota has reached 80%", q.sevenDayResetsAt);
-  if (q.fiveHour >= LIMIT_5H && q.fiveHourResetsAt > nowSec) return block("The 5-hour quota has reached 70%", q.fiveHourResetsAt);
+  if (q.fiveHour >= limit && q.fiveHourResetsAt > nowSec) return block(`The 5-hour quota has reached ${Math.round(limit * 100)}%`, q.fiveHourResetsAt);
   return { ok: true };
 }
 
