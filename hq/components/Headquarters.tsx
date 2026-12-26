@@ -1,5 +1,5 @@
 "use client";
-import { ChevronDown, ClipboardList, Clock, FileText, Inbox, MessagesSquare, Users, X } from "lucide-react";
+import { Maximize2, Minimize2, ChevronDown, ClipboardList, Clock, FileText, Inbox, MessagesSquare, Users, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { daylight } from "@/lib/daylight";
@@ -23,11 +23,11 @@ class Fallback extends Component<{ children: ReactNode; onFail: () => void }, { 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 export const waitingFor = (s: State, projectId: string) => {
   const mine = <T extends { projectId: string }>(a: T[]) => a.filter((x) => x.projectId === projectId);
-  return { tasks: mine(s.tasks).filter((t) => ["needs_ceo", "failed", "paused"].includes(t.status) || planWaits(t)), hires: mine(s.hires), proposals: mine(s.proposals).filter((p) => p.status === "open"), improvements: mine(s.improvements).filter((i) => i.status === "pending"), reports: mine(s.reports).filter((r) => (r.status === "ready" && !r.seen) || (r.status === "failed" && r.title)), jobs: mine(s.jobs).filter((j) => !j.taskId && ["paused", "failed"].includes(j.status)) };
+  return { tasks: mine(s.tasks).filter((t) => ["needs_ceo", "failed", "paused"].includes(t.status) || planWaits(t)), hires: mine(s.hires), proposals: mine(s.proposals).filter((p) => p.status === "open"), improvements: mine(s.improvements).filter((i) => i.status === "pending"), reports: mine(s.reports).filter((r) => (r.status === "ready" && !r.seen) || (r.status === "failed" && r.title)), answers: mine(s.questions).filter((q) => q.seen === false), jobs: mine(s.jobs).filter((j) => !j.taskId && ["paused", "failed"].includes(j.status)) };
 };
 
 /** ขนาดจอ เพื่อเลือกว่าแผงข้อมูลอยู่ด้านข้างหรือด้านล่าง */
-function useScreen() { const [v, set] = useState({ wide: true, h: 900 }); useEffect(() => { const f = () => set({ wide: innerWidth >= 1024, h: innerHeight }); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []); return v; }
+function useScreen() { const [v, set] = useState({ wide: true, w: 1440, h: 900 }); useEffect(() => { const f = () => set({ wide: innerWidth >= 1024, w: innerWidth, h: innerHeight }); f(); addEventListener("resize", f); return () => removeEventListener("resize", f); }, []); return v; }
 /** เวลาจริงที่เดินทีละนาที หรือเวลาที่เลือกดูตัวอย่าง */
 function useSky() {
   const [now, setNow] = useState(() => new Date()), [preview, setPreview] = useState<number | null>(null);
@@ -56,7 +56,9 @@ export function Headquarters() {
   const { state: s, events, link, error, clearError, get, post, file, upload } = useCompany();
   const [projectId, setProject] = useState(""), [selected, setSelected] = useState<string[]>([]), [tab, setTab] = useState<Tab>("inbox"), [taskId, setTask] = useState<string | null>(null);
   const [flat, setFlat] = useState(false), [menu, setMenu] = useState<{ x: number; y: number } | null>(null), [camera, setCamera] = useState<Camera | null>(null), [open, setOpen] = useState(true), [pop, setPop] = useState<"quota" | "clock" | null>(null), [log, setLog] = useState(true), screen = useScreen(), { at, sky, preview, setPreview } = useSky(), first = useRef<HTMLButtonElement>(null);
-  useEffect(() => setFlat(localStorage.getItem("hq-flat") === "1"), []);
+  const [half, setHalf] = useState(false);
+  useEffect(() => { setFlat(localStorage.getItem("hq-flat") === "1"); setHalf(localStorage.getItem("hq-half") === "1"); }, []);
+  const setSize = (v: boolean) => { setHalf(v); localStorage.setItem("hq-half", v ? "1" : "0"); };
   const setView = (v: boolean) => { setFlat(v); localStorage.setItem("hq-flat", v ? "1" : "0"); };
   const pid = projectId || s?.projects[0]?.id || "";
   useEffect(() => { if (menu) first.current?.focus(); const off = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenu(null); setPop(null); } }; addEventListener("keydown", off); return () => removeEventListener("keydown", off); }, [menu]);
@@ -69,13 +71,13 @@ export function Headquarters() {
 
   if (link === "denied") return <Notice title="This session's key has expired" text="Open the site again from the link shown in Terminal after running npm start" />;
   if (!s) return <Notice title={link === "lost" ? "Can't reach headquarters" : "Connecting"} text={link === "lost" ? "Retrying. Check that the program is still running." : "Loading company data"} />;
-  const w = waitingFor(s, pid), waiting = w.tasks.length + w.hires.length + w.proposals.length + w.improvements.length + w.jobs.length + w.reports.length;
+  const w = waitingFor(s, pid), waiting = w.tasks.length + w.hires.length + w.proposals.length + w.improvements.length + w.jobs.length + w.reports.length + w.answers.length;
   const select = (id: string | null, add: boolean) => { setMenu(null); setSelected((old) => (!id ? [] : add ? (old.includes(id) ? old.filter((x) => x !== id) : [...old, id]) : [id])); };
   const openMenu = (id: string | null, x: number, y: number) => { if (id && !selected.includes(id)) setSelected([id]); setMenu({ x: Math.min(x, innerWidth - 240), y: Math.min(y, innerHeight - 210) }); };
   const go = (t: Tab) => { setTab(t); setTask(null); setMenu(null); setOpen(true); };
   const chosen = people.filter((p) => selected.includes(p.employee.id)), q = s.quota, busy = s.jobs.some((j) => j.status === "running");
   const feed = events.filter((e) => e.projectId === pid || !e.projectId).slice(-60);
-  const broad = tab === "team" && chosen.length !== 1 && !taskId, inset = screen.wide ? { left: open ? 432 : 0, bottom: log && !(open && broad) ? 120 : 0 } : { left: 0, bottom: open ? Math.round(screen.h * 0.5) + 64 : 64 };
+  const broad = tab === "team" && chosen.length !== 1 && !taskId, big = half && screen.wide && !broad, width = Math.max(640, Math.round(screen.w / 2)), inset = screen.wide ? { left: open ? (big ? width + 16 : 432) : 0, bottom: log && !(open && broad) ? 120 : 0 } : { left: 0, bottom: open ? Math.round(screen.h * 0.5) + 64 : 64 };
   const status = link !== "live" ? "Connection lost, retrying" : s.halted ? "Not taking work" : busy ? "Working" : "Ready for work", dot = link !== "live" ? "bg-[#9b2f22]" : s.halted ? "bg-warn" : busy ? "bg-good" : "bg-ink/40";
   const press = (t: Tab) => { if (open && tab === t && !taskId && !(t === "team" && chosen.length === 1)) setOpen(false); else { if (t === "team") setSelected([]); go(t); } };
   const minutes = at.getHours() * 60 + at.getMinutes();
@@ -117,9 +119,9 @@ export function Headquarters() {
         {chosen.length > 0 && !(open && tab === "team" && !taskId && chosen.length === 1) && <div className="panel panel-read panel-in flex max-w-full flex-wrap items-center gap-2 !rounded-[2rem] p-1.5 pl-5"><span className="text-sm font-medium">{chosen.map((p) => given(p.employee)).join(", ")}</span><Commands n={chosen.length} go={go} /><button type="button" className="btn-icon size-10" aria-label="Clear selection" onClick={() => setSelected([])}><X size={18} aria-hidden /></button></div>}
       </div>
 
-      {open && <aside className={`panel panel-read panel-in !absolute inset-x-0 bottom-16 z-10 flex h-[50dvh] flex-col !rounded-b-none transition-[width] duration-200 lg:inset-x-auto lg:top-20 lg:bottom-4 lg:left-4 lg:h-auto lg:!rounded-b-[24px] ${broad ? "lg:w-[min(62rem,calc(100vw-7rem))]" : "lg:w-[26rem]"}`}>
-        <div className="flex items-center justify-between py-2 pr-2 pl-5"><p className="h">{TABS.find(([id]) => id === tab)![1]}</p><button type="button" aria-label="Close panel" className="btn-icon size-10" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></div>
-        <div className="scroll grid min-h-0 flex-1 auto-rows-max content-start gap-3 rounded-b-[inherit] px-4 pb-4"><Panel key={pid} s={s} pid={pid} waiting={w} count={waiting} tab={tab} go={go} taskId={taskId} setTask={setTask} selected={selected} setSelected={setSelected} events={events} api={{ get, post, file, upload }} find={flat ? null : (e) => { const who = people.find((p) => p.employee.id === e.id), [x, z] = who ? placeOf(who) : deskOf(e.role).seat; camera?.focus(x, z); if (!screen.wide) setOpen(false); }} /></div>
+      {open && <aside className={`panel panel-read panel-in !absolute inset-x-0 bottom-16 z-10 flex h-[50dvh] flex-col !rounded-b-none transition-[width] duration-200 lg:inset-x-auto lg:top-20 lg:bottom-4 lg:left-4 lg:h-auto lg:!rounded-b-[24px] ${broad ? "lg:w-[min(62rem,calc(100vw-7rem))]" : "lg:w-[26rem]"}`} style={big ? { width } : undefined}>
+        <div className="flex items-center justify-between py-2 pr-2 pl-5"><p className="h">{TABS.find(([id]) => id === tab)![1]}</p><div className="flex">{screen.wide && !broad && <button type="button" aria-label={big ? "Make panel smaller" : "Expand panel to half the screen"} title={big ? "Smaller" : "Expand to half the screen"} aria-pressed={big} className="btn-icon size-10" onClick={() => setSize(!big)}>{big ? <Minimize2 size={17} aria-hidden /> : <Maximize2 size={17} aria-hidden />}</button>}<button type="button" aria-label="Close panel" className="btn-icon size-10" onClick={() => setOpen(false)}><X size={18} aria-hidden /></button></div></div>
+        <div className="scroll @container grid min-h-0 flex-1 auto-rows-max content-start gap-3 rounded-b-[inherit] px-4 pb-4"><Panel key={pid} s={s} pid={pid} waiting={w} count={waiting} tab={tab} go={go} taskId={taskId} setTask={setTask} selected={selected} setSelected={setSelected} events={events} api={{ get, post, file, upload }} find={flat ? null : (e) => { const who = people.find((p) => p.employee.id === e.id), [x, z] = who ? placeOf(who) : deskOf(e.role).seat; camera?.focus(x, z); if (!screen.wide) setOpen(false); }} /></div>
       </aside>}
 
       {!(open && (!screen.wide || broad)) && <section aria-label="Live activity" className="panel panel-read !absolute right-18 bottom-19 left-3 z-0 max-w-xl px-4 py-2 transition-[left] duration-300 lg:right-56 lg:bottom-4" style={screen.wide ? { left: inset.left + 16 } : undefined}>

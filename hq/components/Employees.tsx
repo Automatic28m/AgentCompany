@@ -1,6 +1,8 @@
 "use client";
-import { ArrowLeft, Crown, MapPin, Search } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { questionFlow } from "@/lib/flow";
+import { ShortBar } from "./Flow";
+import { ArrowLeft, Crown, MapPin, MessageCircleReply, Search } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { ACTIVITY, activityOf, given, MODEL, statusOf, tone } from "@/lib/labels";
 import { lineOf, plain } from "@/lib/markdown";
 import { deskOf, ROOMS } from "@/lib/office";
@@ -16,7 +18,9 @@ const DOT = { working: "bg-good", meeting: "bg-[#7a4f8a]", waiting: "bg-amber", 
 const State_ = ({ e, s }: { e: Employee; s: State }) => { const a = activityOf(e, s); return <span className="tag"><span aria-hidden className={`size-1.5 rounded-full ${DOT[a]}`} />{ACTIVITY[a]}</span>; };
 const share = (e: Employee) => { const n = e.stats.passed + e.stats.rejected; return n ? `${Math.round((e.stats.passed / n) * 100)}%` : "–"; };
 
-export function Employees(p: Props) {
+/** คำตอบที่กดเปิดมาจาก Inbox */
+type Opened = { answer: string | null; shown: () => void };
+export function Employees(p: Props & Opened) {
   const team = p.s.employees.filter((e) => e.projectId === p.pid), one = p.selected.length === 1 ? team.find((e) => e.id === p.selected[0]) : undefined;
   return one ? <Detail key={one.id} {...p} e={one} team={team} /> : <List {...p} team={team} />;
 }
@@ -53,8 +57,8 @@ function Leaderboard({ team, pick }: { team: Employee[]; pick: (id: string) => v
   );
 }
 const Fact = ({ name, children }: { name: string; children: ReactNode }) => <div className="grid grid-cols-[7rem_1fr] gap-2 py-2 text-sm"><dt className="text-muted">{name}</dt><dd className="min-w-0 wrap-anywhere">{children}</dd></div>;
-function Detail({ s, pid, e, team, setSelected, setTask, find, events, api }: Props & { e: Employee; team: Employee[] }) {
-  const [text, setText] = useState(""), [pics, setPics] = useState<Picture[]>([]), asked = s.questions.filter((q) => q.projectId === pid && q.employeeId === e.id).toReversed(), tasks = s.tasks.filter((t) => t.employeeId === e.id).toReversed(), last = events.findLast((x) => x.employeeId === e.id && x.kind !== "thinking");
+function Detail({ s, pid, e, team, setSelected, setTask, find, events, api, answer, shown }: Props & Opened & { e: Employee; team: Employee[] }) {
+  const tasks = s.tasks.filter((t) => t.employeeId === e.id).toReversed(), last = events.findLast((x) => x.employeeId === e.id && x.kind !== "thinking");
   const ranks = (Object.keys(METRICS) as Metric[]).map((m) => [METRICS[m].name, rankEmployees(team, m).find((r) => r.employee.id === e.id)!] as const);
   return (
     <>
@@ -63,8 +67,47 @@ function Detail({ s, pid, e, team, setSelected, setTask, find, events, api }: Pr
       <dl className="grid grid-cols-3 gap-2">{([["Work", `${e.stats.runs}`, e.stats.runs === 1 ? "run" : "runs"], ["QA pass rate", share(e), `${e.stats.passed + e.stats.rejected} ${e.stats.passed + e.stats.rejected === 1 ? "review" : "reviews"}`], ["Total quota", `${Math.round(e.stats.quota * 100)}%`, "of the 5-hour window"]] as const).map(([n, v, u]) => <div key={n} className="card p-3"><dt className="sub">{n}</dt><dd className="text-xl font-semibold tabular-nums">{v}</dd><dd className="sub">{u}</dd></div>)}</dl>
       <section className="card"><h3 className="h mb-1">Team ranking</h3><ul className="grid gap-1.5">{ranks.map(([n, r]) => <li key={n} className="flex items-center justify-between gap-2 text-sm"><span>{n}</span><span className="sub flex-1 text-right">{r.text}</span><span className={`tag min-w-16 justify-center ${r.rank === 1 ? "bg-amber/50" : ""}`}>{r.rank ? `#${r.rank} / ${team.length}` : "Unranked"}</span></li>)}</ul></section>
       <section className="card"><h3 className="h mb-1">Profile</h3><dl className="divide-y divide-line"><Fact name="Academy">{e.academy}</Fact><Fact name="Degree">{MODEL[e.model] ?? e.degree}</Fact><Fact name="Major">{e.major}</Fact><Fact name="Can edit">{e.writable.join(", ") || "No edit access"}</Fact><Fact name="Joined">{new Date(e.hiredAt).toLocaleDateString("en-GB", { dateStyle: "long" })}</Fact>{e.calibration && <Fact name="QA calibration">Found {e.calibration.found} of {e.calibration.planted} planted defects</Fact>}</dl></section>
-      <section className="card grid gap-2"><h3 className="h">Ask {given(e)}</h3><MessageField label="Question" rows={2} maxLength={3000} value={text} onChange={setText} pics={pics} setPics={setPics} /><div><Act main disabled={!text.trim()} run={async () => { const pictures = await sendPictures(pics, api); if (pictures && await api.post("ask", { employeeId: e.id, text, pictures })) { setText(""); setPics(() => []); } }}>Send question</Act></div>{asked.slice(0, 6).map((q) => <div key={q.id} className="rounded-xl bg-ink/5 p-3 text-sm"><p className="mb-1 font-medium wrap-anywhere">{q.text}</p><Attached ids={q.pictures} api={api} /><Markdown className="mt-1">{q.answer ?? "Waiting for an answer"}</Markdown></div>)}</section>
+      <Ask {...{ s, pid, e, api, answer, shown }} />
       {tasks.length > 0 && <section className="card grid gap-1"><h3 className="h mb-1">Assigned tasks</h3>{tasks.map((t) => <button key={t.id} type="button" onClick={() => setTask(t.id)} className="flex items-center justify-between gap-2 rounded-xl px-2 py-2 text-left text-sm hover:bg-hover"><span className="min-w-0 truncate">#{t.number} {plain(t.title)}</span><span className={`tag shrink-0 ${tone(t)}`}>{statusOf(t)}</span></button>)}</section>}
     </>
+  );
+}
+
+type AskProps = Pick<Props, "s" | "pid" | "api"> & { e: Employee };
+/** ถามใหม่หรือถามต่อ โดยเลือกงานที่ถามถึงเพื่อให้พนักงานเปิดโค้ดของงานนั้นได้ */
+function QuestionForm({ s, pid, e, api, last, close }: AskProps & { last?: State["questions"][number]; close?: () => void }) {
+  const [text, setText] = useState(""), [pics, setPics] = useState<Picture[]>([]), [about, setAbout] = useState(last?.about ?? "");
+  const tasks = s.tasks.filter((t) => t.projectId === pid && (t.id === last?.about || !["done", "cancelled"].includes(t.status))).toReversed();
+  const send = async () => { const pictures = await sendPictures(pics, api); if (pictures && await api.post("ask", { employeeId: e.id, text, pictures, ...(last ? { follows: last.id } : {}), ...(about ? { about } : {}) })) { setText(""); setPics(() => []); close?.(); } };
+  return (
+    <div className="grid gap-2">
+      <MessageField label={last ? "Follow-up question" : "Question"} rows={last ? 3 : 2} maxLength={3000} value={text} onChange={setText} pics={pics} setPics={setPics} />
+      {tasks.length > 0 && <label className="sub">About<select className="field mt-1" value={about} onChange={(x) => setAbout(x.target.value)}><option value="">The project in general</option>{tasks.map((t) => <option key={t.id} value={t.id}>#{t.number} {plain(t.title)}</option>)}</select><span className="mt-1 block">{about ? `${given(e)} reads the code of this task, including changes that aren't merged yet.` : "Select a task to let the employee read code that isn't merged yet."}</span></label>}
+      <div className="flex flex-wrap gap-2"><Act main disabled={!text.trim()} run={send}>{last ? "Send follow-up" : "Send question"}</Act>{close && <button type="button" className="btn" onClick={close}>Cancel</button>}</div>
+    </div>
+  );
+}
+function Ask({ answer, shown, ...p }: AskProps & Opened) {
+  const { s, pid, e } = p, threads = new Map<string, State["questions"]>();
+  for (const q of s.questions) if (q.projectId === pid && q.employeeId === e.id) threads.set(q.thread ?? q.id, [...(threads.get(q.thread ?? q.id) ?? []), q]);
+  const recent = [...threads].sort((a, b) => b[1].at(-1)!.at.localeCompare(a[1].at(-1)!.at)).filter(([, turns], i) => i < 6 || turns.some((q) => q.id === answer || q.seen === false));
+  return <section className="card grid gap-3"><h3 className="h">Ask {given(e)}</h3><QuestionForm {...p} />{recent.map(([id, turns]) => <Thread key={id} {...p} turns={turns} opened={turns.some((q) => q.id === answer)} shown={shown} />)}</section>;
+}
+function Thread({ turns, opened, shown, ...p }: AskProps & { turns: State["questions"]; opened: boolean; shown: () => void }) {
+  const [open, setOpen] = useState(false), last = turns.at(-1)!, box = useRef<HTMLDivElement>(null), post = useRef(p.api.post), unread = turns.filter((q) => q.seen === false).map((q) => q.id).join(); post.current = p.api.post;
+  useEffect(() => { if (opened) { box.current?.scrollIntoView({ block: "start" }); shown(); } }, [opened]);
+  // นับว่าอ่านแล้วเมื่อคำตอบปรากฏบนจอจริง ไม่ใช่เพียงเปิดหน้าพนักงาน
+  useEffect(() => {
+    if (!unread || !box.current) return;
+    const o = new IntersectionObserver((x) => { if (!x.some((v) => v.isIntersecting)) return; o.disconnect(); for (const id of unread.split(",")) void post.current(`questions/${id}/seen`); });
+    o.observe(box.current); return () => o.disconnect();
+  }, [unread]);
+  const body = (q: State["questions"][number]) => { const t = p.s.tasks.find((x) => x.id === q.about); return <>{t && <p className="mb-1"><span className="tag">About #{t.number}</span></p>}<Attached ids={q.pictures} api={p.api} /><div className="my-2"><ShortBar {...questionFlow(q, p.s.jobs)} /></div>{q.answer !== null && <Markdown className="mt-1">{q.answer}</Markdown>}</>; };
+  return (
+    <div className="grid gap-3 rounded-xl bg-ink/5 p-3 text-sm">
+      {turns.slice(0, -1).map((q) => <details key={q.id} className="border-b border-line pb-3"><summary className="cursor-pointer font-medium wrap-anywhere">{q.text}</summary><div className="mt-2">{body(q)}</div></details>)}
+      <div ref={box} className="scroll-mt-3"><p className="mb-1 font-medium wrap-anywhere">{last.text}</p>{body(last)}</div>
+      {last.answer !== null && (open ? <div className="border-t border-line pt-3"><QuestionForm key={last.id} {...p} last={last} close={() => setOpen(false)} /></div> : <div><button type="button" className="btn" onClick={() => setOpen(true)}><MessageCircleReply size={16} aria-hidden />Ask a follow-up</button></div>)}
+    </div>
   );
 }
