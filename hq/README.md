@@ -57,7 +57,7 @@ To try a new web page without touching the office in use, build it with `HQ_DIST
 |---|---|
 | The session code has expired | Open the latest link shown in Terminal |
 | The sign-in has expired | Open Claude Code, run `/login`, then select "Resume work" |
-| Work stopped because of the quota | Wait for the time shown. The system continues by itself |
+| Work stopped because of the quota | Wait for the time shown. The system continues by itself. To go on sooner, start once with `HQ_QUOTA_5H=95 npm start` (the normal limit is 70, the highest is 95). It never goes into paid extra usage |
 | The safeguards are incomplete | Agents do not start. Read the failed items in Live activity |
 | There are already 3 working copies | Deliver or cancel an unfinished task first |
 
