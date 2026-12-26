@@ -34,12 +34,13 @@ Press Ctrl+C to stop. Work in progress is paused and can continue after a restar
 | Give an order | Right-click |
 
 - The windows show Bangkok's Chao Phraya River. The light follows the real position of the sun in Bangkok. Select the clock to preview another time of day.
+- Employees named in a task that is under way stay at their desks on stand-by until their turn: they look towards the door, tap a finger, check the time or scroll the screen. They are free again when the task is paused, stopped, or its PR is open.
 - "Reports" lets you ask any employee for a PDF report, in English or Thai. The employee only reads the project, and the finished file comes back to your Inbox. Files are kept in `hq/data/reports/`. The PDF is printed by a Chromium-based browser on this Mac, such as Google Chrome; set `HQ_BROWSER` to choose one. Install the TH Sarabun New font for the intended look; without it, a standard font is used.
 - Reports follow your own method when `~/.claude/skills/clear-presentation/SKILL.md` exists. Set `HQ_REPORT_GUIDE` to use another text file. The file is read again for each report, and Live activity shows which method was used. Without a file, the built-in report rules apply.
 - Reports can contain bar and line charts. Employees supply the numbers, and the system draws the chart.
 - You can attach up to 5 pictures to a task, a question, a report request or a "Send back for changes" note: paste with Cmd+V, drop the files on the text box, or select "Add pictures". Large pictures are made smaller, and hidden data such as the location is removed. Copies are kept in `hq/data/pictures/`.
 - "Employees" lists everyone, with a detail page and a leaderboard for output, quality and efficiency. An employee without data is not ranked.
-- Employees without work go to the Break Room for coffee or a game, and walk back to their desks when work arrives. They stop moving after a minute without mouse or keyboard input, which saves the GPU.
+- Employees without work choose what to do at random and change every 20 to 50 seconds: coffee in the cafeteria, the game room, a walk around the office, a rest at the desk, or a chat in groups of 2 or 3. When work arrives they start on a tablet while walking back, then continue on the laptop at the desk. They stop moving after 5 minutes without mouse or keyboard input, which saves the GPU. This uses no quota.
 - "2D view" turns the 3D scene off completely.
 
 ## Testing

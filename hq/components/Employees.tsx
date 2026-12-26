@@ -12,7 +12,7 @@ import type { Employee, State } from "@/server/types";
 import { Avatar } from "./Avatar";
 import { Act, type Props } from "./Panel";
 
-const DOT = { working: "bg-good", meeting: "bg-[#7a4f8a]", waiting: "bg-amber", idle: "bg-ink/35" } as const;
+const DOT = { working: "bg-good", meeting: "bg-[#7a4f8a]", waiting: "bg-amber", standby: "bg-amber/60 ring-1 ring-amber", idle: "bg-ink/35" } as const;
 const State_ = ({ e, s }: { e: Employee; s: State }) => { const a = activityOf(e, s); return <span className="tag"><span aria-hidden className={`size-1.5 rounded-full ${DOT[a]}`} />{ACTIVITY[a]}</span>; };
 const share = (e: Employee) => { const n = e.stats.passed + e.stats.rejected; return n ? `${Math.round((e.stats.passed / n) * 100)}%` : "–"; };
 
