@@ -34,12 +34,17 @@ Press Ctrl+C to stop. Work in progress is paused and can continue after a restar
 | Give an order | Right-click |
 
 - The windows show Bangkok's Chao Phraya River. The light follows the real position of the sun in Bangkok. Select the clock to preview another time of day.
+- Before you approve a plan, you see its steps and who works in each phase: Plan, Design, Build, Test, Deploy and Maintain. The phases come from the rules the system really uses, and a phase that is not needed is marked as skipped with the reason. You can change, add or remove steps, or ask the PM to change the plan.
 - Employees named in a task that is under way stay at their desks on stand-by until their turn: they look towards the door, tap a finger, check the time or scroll the screen. They are free again when the task is paused, stopped, or its PR is open.
+- The panel on the left can be expanded to half the screen with the button beside "Close". Content then uses the extra width, and the size is remembered.
+- Every task shows a progress bar for these phases, and a checklist of the approved steps. The engineer reports each finished step; the automatic checks and QA confirm the result. When work is sent back, the bar returns to Build and shows the round. There are no percentages or time estimates, because the system has no reliable data for them.
+- "Deploy" means delivering the work as a PR or an accepted draft. The app does not install anything on a server. "Maintain" lets you start the next round, a new task linked to the finished one.
 - "Reports" lets you ask any employee for a PDF report, in English or Thai. The employee only reads the project, and the finished file comes back to your Inbox. Files are kept in `hq/data/reports/`. The PDF is printed by a Chromium-based browser on this Mac, such as Google Chrome; set `HQ_BROWSER` to choose one. Install the TH Sarabun New font for the intended look; without it, a standard font is used.
 - Reports follow your own method when `~/.claude/skills/clear-presentation/SKILL.md` exists. Set `HQ_REPORT_GUIDE` to use another text file. The file is read again for each report, and Live activity shows which method was used. Without a file, the built-in report rules apply.
 - Reports can contain bar and line charts. Employees supply the numbers, and the system draws the chart.
 - You can attach up to 5 pictures to a task, a question, a report request or a "Send back for changes" note: paste with Cmd+V, drop the files on the text box, or select "Add pictures". Large pictures are made smaller, and hidden data such as the location is removed. Copies are kept in `hq/data/pictures/`.
 - "Employees" lists everyone, with a detail page and a leaderboard for output, quality and efficiency. An employee without data is not ranked.
+- On an employee's page, "Ask a follow-up" under an answer continues the conversation: the employee receives the earlier questions, answers and pictures. Select a task under "About" to let the employee read that task's code before it is merged. Access is read only. The answer is announced in your Inbox until you have read it.
 - Employees without work choose what to do at random and change every 20 to 50 seconds: coffee in the cafeteria, the game room, a walk around the office, a rest at the desk, or a chat in groups of 2 or 3. When work arrives they start on a tablet while walking back, then continue on the laptop at the desk. They stop moving after 5 minutes without mouse or keyboard input, which saves the GPU. This uses no quota.
 - "2D view" turns the 3D scene off completely.
 
