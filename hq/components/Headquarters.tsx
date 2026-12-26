@@ -3,9 +3,12 @@ import { ChevronDown, ClipboardList, Clock, FileText, Inbox, MessagesSquare, Use
 import dynamic from "next/dynamic";
 import { Component, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { daylight } from "@/lib/daylight";
-import { activityOf, given, PLAN_READY, time } from "@/lib/labels";
+import { dutyOf } from "@/lib/flow";
+import { activityOf, given, planWaits, time } from "@/lib/labels";
+import { INPUTS, WATCHED } from "@/lib/frames";
+import { nextRests, type Rests } from "@/lib/idle";
 import { lineOf } from "@/lib/markdown";
-import { deskOf, placeOf, seatIdle } from "@/lib/office";
+import { deskOf, placeOf } from "@/lib/office";
 import { useCompany } from "@/lib/useCompany";
 import type { CompanyEvent, State } from "@/server/types";
 import type { Person } from "./Office3D";
@@ -20,7 +23,7 @@ class Fallback extends Component<{ children: ReactNode; onFail: () => void }, { 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 export const waitingFor = (s: State, projectId: string) => {
   const mine = <T extends { projectId: string }>(a: T[]) => a.filter((x) => x.projectId === projectId);
-  return { tasks: mine(s.tasks).filter((t) => ["needs_ceo", "failed", "paused"].includes(t.status) || t.reason === PLAN_READY), hires: mine(s.hires), proposals: mine(s.proposals).filter((p) => p.status === "open"), improvements: mine(s.improvements).filter((i) => i.status === "pending"), reports: mine(s.reports).filter((r) => (r.status === "ready" && !r.seen) || (r.status === "failed" && r.title)), jobs: mine(s.jobs).filter((j) => !j.taskId && ["paused", "failed"].includes(j.status)) };
+  return { tasks: mine(s.tasks).filter((t) => ["needs_ceo", "failed", "paused"].includes(t.status) || planWaits(t)), hires: mine(s.hires), proposals: mine(s.proposals).filter((p) => p.status === "open"), improvements: mine(s.improvements).filter((i) => i.status === "pending"), reports: mine(s.reports).filter((r) => (r.status === "ready" && !r.seen) || (r.status === "failed" && r.title)), jobs: mine(s.jobs).filter((j) => !j.taskId && ["paused", "failed"].includes(j.status)) };
 };
 
 /** ขนาดจอ เพื่อเลือกว่าแผงข้อมูลอยู่ด้านข้างหรือด้านล่าง */
@@ -34,11 +37,18 @@ function useSky() {
 }
 
 const latest = (events: CompanyEvent[], id: string) => { const e = events.findLast((x) => x.employeeId === id && x.kind !== "thinking"); return e ? lineOf(e) : ""; };
-/** ผู้ที่ว่างเกิน 6 วินาทีไปห้องพัก ช่วงว่างสั้นระหว่างขั้นตอนของงานจึงไม่ทำให้เดินไปมา */
-function useBreaks(pid: string, people: Omit<Person, "spot">[]): Record<string, number> {
-  const idle = people.filter((p) => p.activity === "idle").map((p) => p.employee.id), key = idle.join(), [state, set] = useState<{ pid: string; spots: Record<string, number> }>({ pid: "", spots: {} });
-  const fresh = useMemo(() => (state.pid === pid ? state.spots : seatIdle(idle, {})), [state, pid, key]);
-  useEffect(() => { if (!people.length) return; if (state.pid !== pid) { set({ pid, spots: fresh }); return; } const t = setTimeout(() => set((old) => (old.pid === pid ? { pid, spots: seatIdle(idle, old.spots) } : old)), 6000); return () => clearTimeout(t); }, [pid, key, people.length > 0]);
+/** สุ่มเปลี่ยนกิจกรรมของผู้ที่ว่าง นับเวลาเฉพาะช่วงที่มีคนดูหน้าเว็บอยู่ จึงไม่ใช้ GPU โดยไม่จำเป็น */
+function useBreaks(pid: string, people: Omit<Person, "spot">[]): Rests {
+  const idle = people.filter((p) => p.activity === "idle").map((p) => ({ id: p.employee.id, role: p.employee.role })), key = idle.map((w) => w.id).join(), here = useRef(idle), clock = useRef(0); here.current = idle;
+  const [state, set] = useState<{ pid: string; rests: Rests }>({ pid: "", rests: {} }), fresh = useMemo(() => (state.pid === pid ? state.rests : nextRests({}, idle, clock.current, true)), [state, pid, people.length > 0]);
+  const move = () => set((old) => { if (old.pid !== pid) return old; const rests = nextRests(old.rests, here.current, clock.current); return rests === old.rests ? old : { pid, rests }; });
+  useEffect(() => { if (people.length && state.pid !== pid) set({ pid, rests: fresh }); }, [pid, people.length > 0]);
+  useEffect(move, [key]);
+  useEffect(() => {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let until = performance.now() + WATCHED; const on = () => { until = performance.now() + WATCHED; }, t = setInterval(() => { if (document.hidden || performance.now() > until) return; clock.current++; move(); }, 1000);
+    for (const n of INPUTS) addEventListener(n, on, { passive: true }); return () => { clearInterval(t); for (const n of INPUTS) removeEventListener(n, on); };
+  }, [pid]);
   return fresh;
 }
 
@@ -52,9 +62,9 @@ export function Headquarters() {
   useEffect(() => { if (menu) first.current?.focus(); const off = (e: KeyboardEvent) => { if (e.key === "Escape") { setMenu(null); setPop(null); } }; addEventListener("keydown", off); return () => removeEventListener("keydown", off); }, [menu]);
   const present = useMemo<Omit<Person, "spot">[]>(() => {
     if (!s) return []; const meeting = s.meetings.find((m) => m.status === "running" && m.projectId === pid);
-    return s.employees.filter((e) => e.projectId === pid).map((employee) => { const activity = activityOf(employee, s); return { employee, activity, seatInMeeting: Math.max(0, meeting?.attendees.indexOf(employee.id) ?? 0), line: activity === "working" ? latest(events, employee.id) : activity === "meeting" ? "In a meeting" : "" }; });
+    return s.employees.filter((e) => e.projectId === pid).map((employee) => { const activity = activityOf(employee, s), duty = activity === "standby" || activity === "waiting" ? dutyOf(employee.id, s) : null; return { employee, activity, seatInMeeting: Math.max(0, meeting?.attendees.indexOf(employee.id) ?? 0), line: activity === "working" ? latest(events, employee.id) : activity === "meeting" ? "In a meeting" : duty ? `Ready for #${duty.task.number}: ${duty.phase}` : "" }; });
   }, [s, events, pid]), spots = useBreaks(pid, present);
-  const people = useMemo<Person[]>(() => present.map((p) => ({ ...p, spot: p.activity === "idle" ? spots[p.employee.id] ?? null : null })), [present, spots]);
+  const people = useMemo<Person[]>(() => present.map((p) => ({ ...p, spot: p.activity === "idle" ? spots[p.employee.id]?.spot ?? null : null })), [present, spots]);
   const messages = useMemo(() => s?.messages.filter((m) => m.projectId === pid) ?? [], [s, pid]);
 
   if (link === "denied") return <Notice title="This session's key has expired" text="Open the site again from the link shown in Terminal after running npm start" />;
@@ -80,7 +90,7 @@ export function Headquarters() {
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-[#fff1d6]"><svg viewBox="0 0 16 16" className="size-5"><path d="M3.5 12.5V6L8 3l4.5 3v6.5z" fill="currentColor" /></svg></span>
           {s.projects.length > 1 ? <select aria-label="Project" className="min-w-0 truncate bg-transparent text-sm font-semibold" value={pid} onChange={(e) => { setProject(e.target.value); setSelected([]); setTask(null); setMenu(null); }}>{s.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select> : <h1 className="truncate text-sm font-semibold" title={s.projects[0]?.name}>{s.projects[0]?.name}</h1>}
         </div>
-        <nav aria-label="Main menu" className="panel panel-read !fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch !rounded-none p-1 lg:!relative lg:inset-auto lg:h-13 lg:!rounded-full">{TABS.map(([id, name, Icon]) => { const on = open && tab === id; return <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => press(id)} className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 lg:flex-row lg:gap-2 lg:px-4 lg:text-sm ${on ? "text-brand lg:bg-brand lg:text-[#fff6e6]" : "hover:bg-hover"}`}><Icon size={18} aria-hidden className="lg:hidden xl:block" /><span>{name}{id === "inbox" && waiting > 0 && <span className="ml-1.5 rounded-full bg-warn px-1.5 py-px text-xs text-white">{waiting}</span>}</span></button>; })}</nav>
+        <nav aria-label="Main menu" className="panel panel-read !fixed inset-x-0 bottom-0 z-30 flex h-16 items-stretch !rounded-none p-1 lg:!relative lg:inset-auto lg:h-13 lg:!rounded-full">{TABS.map(([id, name, Icon]) => { const on = open && tab === id; return <button key={id} type="button" aria-current={on ? "page" : undefined} onClick={() => press(id)} className={`flex flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-xs font-medium whitespace-nowrap transition-colors duration-150 lg:flex-row lg:gap-2 lg:px-3 lg:text-sm 2xl:px-4 ${on ? "text-brand lg:bg-brand lg:text-[#fff6e6]" : "hover:bg-hover"}`}><Icon size={18} aria-hidden className="lg:hidden xl:block" /><span>{name}{id === "inbox" && waiting > 0 && <span className="ml-1.5 rounded-full bg-warn px-1.5 py-px text-xs text-white">{waiting}</span>}</span></button>; })}</nav>
         <div className="relative justify-self-end">
           <div className="panel panel-read flex h-13 items-center gap-1 !rounded-full p-1.5">
             <button type="button" aria-expanded={pop === "clock"} aria-label={`Office time ${time(at.toISOString())}, ${sky.phase}`} onClick={() => setPop(pop === "clock" ? null : "clock")} className="flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap tabular-nums transition-colors hover:bg-hover"><Clock size={16} aria-hidden />{time(at.toISOString())}<span className="hidden font-normal text-muted 2xl:block">{sky.phase}</span></button>

@@ -27,12 +27,13 @@ export const place = (parts: BufferGeometry[], x: number, z: number, turn = 0, y
 export type Label = { texture: CanvasTexture; ratio: number };
 const texture = (c: HTMLCanvasElement) => { const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.generateMipmaps = false; t.minFilter = 1006; return t; };
 const fontOf = (size: number, weight = 600) => `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
-/** ป้ายชื่อทรงแคปซูล */
-export function label(text: string, o: { fg: string; bg?: string; size?: number; edge?: string }): Label {
-  const c = document.createElement("canvas"), g = c.getContext("2d")!, size = o.size ?? 40, font = fontOf(size), pad = 4;
-  g.font = font; const w = Math.ceil(g.measureText(text).width + size * 1.3) + pad * 2, h = Math.ceil(size * 1.8) + pad * 2; c.width = w; c.height = h; g.font = font;
-  if (o.bg) { g.beginPath(); g.roundRect(pad, pad, w - pad * 2, h - pad * 2, h / 2); g.fillStyle = o.bg; g.fill(); if (o.edge) { g.lineWidth = 3; g.strokeStyle = o.edge; g.stroke(); } }
-  g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, w / 2, h / 2 + size * 0.06);
+/** ป้ายชื่อทรงแคปซูล มีบรรทัดเล็กใต้ชื่อได้ */
+export function label(text: string, o: { fg: string; bg?: string; size?: number; edge?: string; sub?: string }): Label {
+  const c = document.createElement("canvas"), g = c.getContext("2d")!, size = o.size ?? 40, font = fontOf(size), pad = 4, small = size * 0.66, thin = fontOf(small, 500);
+  g.font = thin; const under = o.sub ? g.measureText(o.sub).width : 0; g.font = font; const w = Math.ceil(Math.max(g.measureText(text).width, under) + size * 1.3) + pad * 2, h = Math.ceil(size * (o.sub ? 2.8 : 1.8)) + pad * 2; c.width = w; c.height = h; g.font = font;
+  if (o.bg) { g.beginPath(); g.roundRect(pad, pad, w - pad * 2, h - pad * 2, o.sub ? size * 0.9 : h / 2); g.fillStyle = o.bg; g.fill(); if (o.edge) { g.lineWidth = 3; g.strokeStyle = o.edge; g.stroke(); } }
+  g.fillStyle = o.fg; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(text, w / 2, o.sub ? pad + size * 0.98 : h / 2 + size * 0.06);
+  if (o.sub) { g.font = thin; g.globalAlpha = 0.78; g.fillText(o.sub, w / 2, pad + size * 1.97); }
   return { texture: texture(c), ratio: w / h };
 }
 /** กรอบคำพูดแบบการ์ตูน ตัดบรรทัดตามคำไทย ไม่เกิน 2 บรรทัด */
