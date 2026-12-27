@@ -36,3 +36,7 @@ test("หยุดภายใน 5 วินาทีแม้โปรแก�
 });
 test("หมดเวลา", async () => assert.equal((await run("hang", 200).r.done).outcome, "timeout"));
 test("ใช้บริการเสียเงินต้องหยุดทันที", async () => assert.equal((await run("overage", 60000).r.done).outcome, "usage_limit"));
+test("อ่านจำนวนโทเคนจากผลลัพธ์ และงานที่ไม่มีข้อมูลไม่นับ", () => {
+  const usage = { input_tokens: 5, cache_creation_input_tokens: 6, cache_read_input_tokens: 7, output_tokens: 8 };
+  assert.deepEqual(parseLine(result({ usage }), "/w").result!.usage, { input: 5, cacheWrite: 6, cacheRead: 7, output: 8 }); assert.equal(parseLine(result({}), "/w").result!.usage, undefined);
+});

@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { CompanyEvent, Employee, Hire, Improvement, Job, Lesson, Meeting, Message, Proposal, Question, Report, Task } from "./types.ts";
+import type { CompanyEvent, Employee, Hire, Improvement, Job, Lesson, Meeting, Message, Note, Proposal, Question, Report, Task } from "./types.ts";
 
 export type Tables = {
   employees: Employee; tasks: Task; jobs: Job; messages: Message; hires: Hire; proposals: Proposal; meetings: Meeting;
-  questions: Question; reports: Report; lessons: Lesson; improvements: Improvement;
+  questions: Question; reports: Report; lessons: Lesson; improvements: Improvement; notes: Note;
 };
 export type NewEvent = Omit<CompanyEvent, "id" | "at">;
 export type Store = ReturnType<typeof openStore>;

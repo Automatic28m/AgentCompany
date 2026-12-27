@@ -45,8 +45,13 @@ export type Task = {
   pushed: Release | null; violations: string[]; summary: string; planApproved?: boolean; pictures?: string[];
   questions?: PlanQuestion[]; answers?: { question: string; answer: string }[]; /** ถามได้รอบเดียวต่องาน */ asked?: boolean;
   steps?: Step[]; /** รอบที่ลงมือทำ เริ่มที่ 1 */ round?: number; /** งานเดิมที่รอบนี้ทำต่อ */ follows?: string;
-  metrics: { startedAt: string | null; firstPassChecks: boolean | null; qaFound: number; quota: number; runs: number };
+  /** ข้อตัดสินใจของ CEO ที่ใช้ทั้งโปรเจกต์ PM คัดไว้ เข้าสมุดบันทึกเมื่อ CEO อนุมัติส่งมอบ */ learned?: Learned[];
+  metrics: { startedAt: string | null; firstPassChecks: boolean | null; qaFound: number; quota: number; runs: number; tokens?: Tokens };
 };
+/** จำนวนโทเคนที่ผู้ให้บริการรายงาน แยกตามราคาที่ต่างกัน */
+export type Tokens = { input: number; cacheWrite: number; cacheRead: number; output: number };
+export type Learned = { kind: "decision" | "tried" | "open"; text: string; evidence: string };
+export type Note = Learned & { id: string; projectId: string; taskId: string; number: number; at: string; status: "kept" | "removed" | "replaced"; /** ข้อความก่อนที่ CEO แก้ */ said?: string };
 export type JobKind = "hire" | "calibrate" | "plan" | "criteria" | "research" | "design" | "work" | "checks" | "qa" | "release_note" | "prepare"
   | "reply" | "arbitrate" | "propose" | "ask" | "meeting" | "meeting_summary" | "harness" | "report";
 export type Job = {
@@ -78,7 +83,7 @@ export type Report = {
 };
 export type Lesson = { id: string; projectId: string; category: string; count: number; examples: string[]; raised: boolean };
 export type Improvement = {
-  id: string; projectId: string; at: string; category: string; role: Role; rule: string; reason: string; status: "pending" | "approved" | "rejected";
+  id: string; projectId: string; at: string; category: string; role: Role; rule: string; reason: string; status: "pending" | "approved" | "rejected" | "retired"; /** ข้อความก่อนที่ CEO แก้ */ history?: { at: string; rule: string }[];
 };
 export type Quota = {
   fiveHour: number; sevenDay: number; fiveHourResetsAt: number; sevenDayResetsAt: number; usingOverage: boolean; measuredAt: number;
@@ -86,6 +91,6 @@ export type Quota = {
 export type Outcome = "completed" | "stopped" | "timeout" | "usage_limit" | "auth" | "error";
 export type State = {
   projects: { id: string; name: string; client: string }[]; employees: Employee[]; tasks: Task[]; jobs: Job[]; messages: Message[];
-  hires: Hire[]; proposals: Proposal[]; meetings: Meeting[]; questions: Question[]; reports: Omit<Report, "body" | "sources">[]; improvements: Improvement[];
+  hires: Hire[]; proposals: Proposal[]; meetings: Meeting[]; questions: Question[]; reports: Omit<Report, "body" | "sources">[]; improvements: Improvement[]; notes: Note[];
   quota: Quota | null; halted: string | null; wait: string | null; lastEventId: number; memoryMb: number;
 };

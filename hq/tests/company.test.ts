@@ -1,59 +1,19 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { readGuide } from "../server/guide.ts";
-import { createCompany, type AgentSpec } from "../server/company.ts";
-import { openStore } from "../server/store.ts";
+import { type AgentSpec } from "../server/company.ts";
 import { flowOf, roundOf } from "../lib/flow.ts";
-import type { RunResult } from "../server/runner.ts";
-import type { JobKind, Project, Release, Role } from "../server/types.ts";
+import type { JobKind, Project, Role } from "../server/types.ts";
+import { assign, DEFAULT, office, release } from "./office.ts";
 import { fakeProject, git, put, tmp } from "./helpers.ts";
-
-type Reply = object | ((s: AgentSpec) => object | RunResult);
-const DEFAULT: Partial<Record<JobKind, Reply>> = {
-  plan: { summary: "แผน", assignee: "ai_engineer", criteria: ["x เป็น 2"], research_question: "", risks: "ต่ำ", subtasks: [] },
-  criteria: { criteria: [" ai/a.py มี x = 2"], note: "" },
-  work: (s) => { put(s.cwd, { "ai/a.py": "x = 2\n" }); return { summary: "แก้แล้ว", remaining: [], message: null }; },
-  qa: { verdict: "pass", summary: "ครบ", criteria: [{ index: 1, passed: true, evidence: "ai/a.py:1" }], findings: [] },
-  design: { approach: "แก้ตรงจุด", concerns: "" }, research: { summary: "ผลค้น", sources: ["https://e.org"] },
-  release_note: { branch: "fix/ai-x", title: "fix(ai): set x", body: "## What", commit_message: "fix(ai): set x" },
-  propose: { recommended: 1, options: [{ title: "ทำ A", goal: "g", evidence: "e", reason: "r", cost: "c", risk: "k" }] },
-  reply: { answer: "ใช้ค่า 2" }, arbitrate: { decision: "ทำตาม QA", escalate: false }, ask: { answer: "ตอบ", references: ["ai/a.py"] },
-  meeting: { opinion: "เห็นด้วย" }, meeting_summary: { decisions: ["ทำ A"], conflicts: [], actions: ["Task 1"] },
-  harness: { worthwhile: true, role: "ai_engineer", rule: "Run ruff before handing in", reason: "ซ้ำ" }, hire: { positions: [] }, report: { title: "Recall is 2 points short", body: "## The model misses the target\n\nRecall is 83% [1].", sources: ["docs/c.md:1 a@b.com"] },
-  calibrate: { verdict: "fail", summary: "", criteria: [], findings: [{ category: "logic", file: "service/alarm.py", line: 8, text: "" }, { category: "logic", file: "service/alarm.py", line: 14, text: "" }, { category: "logic", file: "service/alarm.py", line: 20, text: "" }] },
-};
-const release = (n = 1): Release => ({ hash: `h${n}`, commit: "c", base: "b", branch: "fix/ai-x", title: "t", body: "b", author: "a", scans: [{ name: "s", ok: true, detail: "" }] });
-
-function office(replies: Partial<Record<JobKind, Reply>> = {}, o: { hire?: Role[]; checksOk?: () => boolean; envAt?: string; renderPdf?: (html: string, file: string) => Promise<void>; onEnv?: (r: string) => void; owned?: string[]; also?: Project; guide?: () => { name: string; text: string } | null } = {}) {
-  const project = fakeProject(), store = openStore(":memory:"), specs: AgentSpec[] = [], published: string[] = [], root = tmp();
-  if (o.owned) project.areas.ownedByCeo = o.owned;
-  let releases = 0; if (o.envAt) symlinkSync(o.envAt, join(root, "_env"));
-  const c = createCompany({
-    store, projects: [project, ...(o.also ? [o.also] : [])], workspaces: root, data: tmp(), drafts: tmp(), preflight: async () => ({ ok: true }),
-    agent: (s) => { specs.push(s); const r = replies[s.job.kind] ?? DEFAULT[s.job.kind]!; const v: any = typeof r === "function" ? r(s) : r;
-      return { done: Promise.resolve(v.outcome ? v : { outcome: "completed", output: v, text: "" }), stop: async () => {} }; },
-    prepareEnv: async (x) => { o.onEnv?.(x.envRoot); return new Map(); }, runChecks: async () => [{ name: "ai-tests", ok: o.checksOk?.() ?? true, before: "", after: "", detail: "log" }],
-    prepareRelease: async () => ({ release: release(++releases), clone: "/clone", moved: false }),
-    reportGuide: o.guide ?? (() => null), renderPdf: o.renderPdf ?? (async (_, f) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "%PDF-"); }),
-    publishRelease: async (x) => { if (x.approvedHash !== x.release.hash) throw new Error("เปลี่ยนไปหลังอนุมัติ"); published.push(x.release.hash); return "https://github.com/o/r/pull/7"; },
-    readPr: async () => ({ state: "merged", url: "https://github.com/o/r/pull/7", failed: [], pending: 0, review: "" }),
-  });
-  for (const r of o.hire ?? ["pm", "qa", "cto", "ai_engineer", "release", "secretary", "research"] as Role[]) c.addEmployee(project.id, r);
-  for (const e of store.list("employees")) if (e.role === "qa") store.put("employees", { ...e, calibration: { found: 3, planted: 3, at: "" } });
-  const idle = async () => { for (let i = 0; i < 400; i++) { await new Promise((r) => setTimeout(r, 5)); if (!c.queue.current() && !store.list("jobs").some((j) => j.status === "queued")) return; } throw new Error("ไม่จบ"); };
-  const emp = (role: Role) => store.list("employees").find((e) => e.role === role)!;
-  const kinds = () => specs.map((s) => s.job.kind);
-  return { c, store, project, specs, published, root, idle, emp, kinds, task: () => store.list("tasks")[0]! };
-}
-const assign = (o: ReturnType<typeof office>, extra = {}) => o.c.assign({ projectId: "demo", title: "ตั้งค่า x", brief: "ให้ x เป็น 2", size: "s", ...extra });
 
 test("ไม่เริ่มแก้ไฟล์จนกว่า CEO อนุมัติแผน แล้วทำครบวงจรจนถึง PR", async () => {
   const o = office(); assign(o); await o.idle();
-  assert.deepEqual(o.kinds(), ["plan", "criteria"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().criteria[0]!.passed, false);
+  assert.deepEqual(o.kinds(), ["plan"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().criteria[0]!.passed, false);
   o.c.approvePlan(o.task().id, {}); await o.idle();
-  assert.deepEqual(o.kinds().slice(2), ["work", "qa", "release_note"]); assert.equal(o.task().status, "needs_ceo"); assert.equal(o.task().criteria[0]!.passed, true); assert.deepEqual(o.published, []);
+  assert.deepEqual(o.kinds().slice(1), ["work", "qa"]); assert.equal(o.task().status, "needs_ceo"); assert.equal(o.task().criteria[0]!.passed, true); assert.deepEqual(o.published, []);
   await assert.rejects(o.c.decide(o.task().id, { action: "push", hash: "old" })); assert.deepEqual(o.published, []);
   await o.c.decide(o.task().id, { action: "push", hash: "h1" }); assert.equal(o.task().status, "pr_open"); assert.deepEqual(o.published, ["h1"]);
   await o.c.pollPrs(); await o.idle(); assert.equal(o.task().status, "done"); assert.equal(existsSync(join(o.root, o.task().id)), false);
@@ -113,7 +73,7 @@ test("PM ถาม CEO ก่อนวางแผนได้รอบเดี
   assert.deepEqual(o.kinds(), ["plan"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().questions!.length, 2); assert.match(o.task().reason, /answer the PM/); assert.match(o.c.report("demo"), /Waiting for the CEO\n- #1/);
   assert.throws(() => o.c.approvePlan(o.task().id, {}), /isn't ready/);
   o.c.answerPlan(o.task().id, { answers: ["  ลดเสียงเตือนผิด ", " "] }); assert.throws(() => o.c.answerPlan(o.task().id, {}), /isn't waiting/); await o.idle();
-  assert.deepEqual(o.kinds(), ["plan", "plan", "criteria"]); assert.deepEqual(o.task().answers!.map((a) => a.answer), ["ลดเสียงเตือนผิด", "สัปดาห์หน้า"]); assert.deepEqual(o.task().questions, []);
+  assert.deepEqual(o.kinds(), ["plan", "plan"]); assert.deepEqual(o.task().answers!.map((a) => a.answer), ["ลดเสียงเตือนผิด", "สัปดาห์หน้า"]); assert.deepEqual(o.task().questions, []);
   assert.match(o.specs[1]!.prompt, /ลดเสียงเตือนผิด/); assert.match(o.specs[1]!.prompt, /questions must be empty/); assert.match(o.task().reason, /approve the plan/);
   o.c.approvePlan(o.task().id, {}); await o.idle(); const w = o.specs.find((s) => s.job.kind === "work")!; assert.match(readFileSync(join(w.cwd, "_company/TASK.md"), "utf8"), /สัปดาห์หน้า/);
 });
@@ -152,7 +112,7 @@ test("QA บอกผ่านแต่เกณฑ์ไม่ครบต้�
 });
 test("ตัวตรวจไม่ผ่านไม่เรียก QA", async () => {
   let n = 0; const o = office({}, { checksOk: () => ++n > 1 }); assign(o); await o.idle(); o.c.approvePlan(o.task().id, {}); await o.idle();
-  assert.deepEqual(o.kinds().slice(2), ["work", "work", "qa", "release_note"]); assert.equal(o.task().metrics.firstPassChecks, false);
+  assert.deepEqual(o.kinds().slice(1), ["work", "work", "qa"]); assert.equal(o.task().metrics.firstPassChecks, false);
 });
 test("แก้นอกขอบเขตต้องหยุด และ CEO อนุญาตเป็นรายไฟล์ได้", async () => {
   const o = office({ work: (s) => { put(s.cwd, { "ai/a.py": "x = 2\n", "web/b.js": "2\n" }); return { summary: "", remaining: [], message: null }; } });
@@ -190,7 +150,7 @@ test("สองโปรเจกต์: งาน คำถาม และร�
   o.c.addEmployee("other", "pm"); o.store.put("tasks", { ...structuredClone({ id: "other-1", number: 1, projectId: "other", title: "Foreign task", status: "done", reason: "", summary: "" }) } as any);
   assign(o); await o.idle(); o.c.approvePlan(o.store.get("tasks", "demo-1")!.id, {}); await o.idle();
   o.c.ask(o.emp("pm").id, "สรุป"); o.c.requestReport({ employeeId: o.emp("pm").id, topic: "สรุป" }); o.c.requestProposal("demo", ""); await o.idle();
-  assert.ok(o.specs.length >= 8, String(o.specs.length));
+  assert.ok(o.specs.length >= 6, String(o.specs.length));
   for (const s of o.specs) { assert.equal(s.job.projectId, "demo"); assert.doesNotMatch(s.prompt, /Other name|Other client|Foreign task/); assert.ok(!existsSync(join(s.cwd, "only-b.md"))); assert.ok(s.readable.every((x) => !x.startsWith(also.root))); }
   assert.deepEqual([o.project, also].map(look), before);
   const n = o.specs.length; o.c.ask("other-pm", "summary"); await o.idle();

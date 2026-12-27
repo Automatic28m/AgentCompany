@@ -12,6 +12,7 @@ import { Employees } from "./Employees";
 import { FlowMini, ShortBar } from "./Flow";
 import { Labelled, Line, Markdown } from "./Markdown";
 import { MessageField, type Picture, sendPictures } from "./Pictures";
+import { Notes, Rules } from "./Notebook";
 import { OrderReport, ReportFile } from "./Reports";
 import { TaskView } from "./TaskView";
 
@@ -73,13 +74,14 @@ function Meetings({ s, pid, selected, setSelected, api }: Props) {
   );
 }
 function Report({ s, pid, api }: Props) {
-  const [text, setText] = useState(""), rows = s.tasks.filter((t) => t.projectId === pid && t.metrics.startedAt), rules = s.improvements.filter((i) => i.projectId === pid && i.status === "approved");
+  const [text, setText] = useState(""), rows = s.tasks.filter((t) => t.projectId === pid && t.metrics.startedAt), tokens = (t: State["tasks"][number]) => { const k = t.metrics.tokens; return k ? (k.input + k.cacheWrite + k.output).toLocaleString("en-GB") : "-"; };
   return (
     <>
       <OrderReport s={s} pid={pid} api={api} />
       <Card title="Daily status report"><p className="sub">Built from data already in the system, so it uses no quota</p><div><Act main run={async () => setText((await api.get(`report?projectId=${encodeURIComponent(pid)}`)).text)}>Create report</Act></div>{text && <Markdown>{text}</Markdown>}</Card>
-      <Card title="Results by team size"><p className="sub">Shows whether a bigger team gives better results. The first 3 tasks are only a rough guide.</p>{rows.length ? <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr>{["Task", "Team", "Checks passed first time", "QA findings", "Rework", "Quota", "Minutes"].map((h) => <th key={h} className="border-b border-line p-1 font-semibold">{h}</th>)}</tr></thead><tbody>{rows.map((t) => <tr key={t.id}>{[`#${t.number}`, SIZE[t.size], t.metrics.firstPassChecks === null ? "-" : t.metrics.firstPassChecks ? "Passed" : "Failed", t.metrics.qaFound, t.rework, `${Math.round(t.metrics.quota * 100)}%`, Math.round((+new Date(t.updatedAt) - +new Date(t.metrics.startedAt!)) / 60000)].map((v, i) => <td key={i} className="border-b border-line p-1">{v}</td>)}</tr>)}</tbody></table></div> : <Text>No task has started yet</Text>}</Card>
-      <Card title="Extra rules approved by the CEO">{rules.length ? rules.map((r) => <Labelled key={r.id} name={ROLES[r.role].title}>{r.rule}</Labelled>) : <Text>None yet</Text>}</Card>
+      <Card title="Results by team size"><p className="sub">Shows whether a bigger team gives better results. The first 3 tasks are only a rough guide.</p>{rows.length ? <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr>{["Task", "Team", "Checks passed first time", "QA findings", "Rework", "Quota", "New tokens", "Minutes"].map((h) => <th key={h} className="border-b border-line p-1 font-semibold">{h}</th>)}</tr></thead><tbody>{rows.map((t) => <tr key={t.id}>{[`#${t.number}`, SIZE[t.size], t.metrics.firstPassChecks === null ? "-" : t.metrics.firstPassChecks ? "Passed" : "Failed", t.metrics.qaFound, t.rework, `${Math.round(t.metrics.quota * 100)}%`, tokens(t), Math.round((+new Date(t.updatedAt) - +new Date(t.metrics.startedAt!)) / 60000)].map((v, i) => <td key={i} className="border-b border-line p-1">{v}</td>)}</tr>)}</tbody></table><p className="sub mt-1">New tokens are input, cache writes and output. Text read again from the cache costs much less and is not included.</p></div> : <Text>No task has started yet</Text>}</Card>
+      <Card title="Project notebook"><p className="sub">Employees read these notes before they plan, build or answer. QA doesn't, so that its review stays independent.</p><Notes s={s} pid={pid} api={api} /></Card>
+      <Card title="Extra rules approved by the CEO"><Rules s={s} pid={pid} api={api} /></Card>
     </>
   );
 }

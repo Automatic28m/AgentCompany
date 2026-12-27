@@ -3,15 +3,18 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { PLAN_READY, QUESTIONS, SIZE, statusOf, time, tone } from "@/lib/labels";
 import { currentOf, flowOf, roundOf } from "@/lib/flow";
 import { lineOf } from "@/lib/markdown";
+import { type Ordered, readingOrder } from "@/lib/review";
 import type { Api } from "@/lib/useCompany";
 import type { CompanyEvent, State, Step, Task } from "@/server/types";
 import { Feed } from "./Headquarters";
 import { Checklist, FlowBar, Route, Steps, stepNote } from "./Flow";
 import { Criteria } from "./Criteria";
 import { Labelled, Line, Markdown } from "./Markdown";
+import { Proposed } from "./Notebook";
 import { Act } from "./Panel";
 import { Attached, MessageField, type Picture, sendPictures } from "./Pictures";
 
+const KIND: Record<Ordered["kindOf"], string> = { code: "Code", tests: "Tests", other: "Other" };
 const Block = ({ title, children }: { title: string; children: ReactNode }) => <section className="card grid gap-2"><h3 className="h">{title}</h3>{children}</section>;
 /** แผงกว้าง: ซ้ายคือสิ่งที่ต้องทำ ขวาคือข้อมูลประกอบ แผงแคบ: เรียงต่อกัน */
 const COLUMN = "grid grid-cols-[minmax(0,1fr)] content-start gap-3";
@@ -66,7 +69,8 @@ export function TaskView({ t, s, api, events, back }: { t: Task; s: State; api: 
       {(t.checks.length > 0 || t.qa) && <div className="grid grid-cols-[minmax(0,1fr)] gap-3 @xl:grid-cols-2 @xl:[&>:only-child]:col-span-2 @4xl:grid-cols-1 @4xl:[&>:only-child]:col-span-1">
       {t.checks.length > 0 && <Block title="Automatic checks">{t.checks.map((c) => <details key={c.name} className="text-sm"><summary className="cursor-pointer">{c.skipped ? "– Skipped" : c.ok ? "✓ Passed" : "✗ Failed"} {c.name}: before {c.before}, after {c.after}</summary><pre className="mt-1 max-h-48 overflow-auto rounded bg-ink/6 p-2 text-xs whitespace-pre-wrap">{c.detail}</pre></details>)}</Block>}
       {t.qa && <Block title={t.qa.verdict === "pass" ? "QA passed" : "QA sent it back"}><Markdown>{t.qa.summary}</Markdown></Block>}</div>}
-      {t.changes.length > 0 && <Block title={`Files changed: ${t.changes.length}`}>{t.changes.map((c) => <Diff key={c.path} c={c} load={() => api.get(`tasks/${t.id}/diff?path=${encodeURIComponent(c.path)}`)} stamp={t.updatedAt} />)}</Block>}
+      {t.changes.length > 0 && <Block title={`Files changed: ${t.changes.length}`}>{t.changes.length > 1 && <p className="sub">Code first, then tests, then other files. The largest changes come first in each group.</p>}{readingOrder(t.changes).map((c) => <Diff key={c.path} c={c} tagged={t.changes.length > 1} load={() => api.get(`tasks/${t.id}/diff?path=${encodeURIComponent(c.path)}`)} stamp={t.updatedAt} />)}</Block>}
+      {!!t.learned?.length && <Block title={`Notes for later tasks: ${t.learned.length}`}><p className="sub">{t.status === "needs_ceo" ? "Decisions you stated for the whole project. They are kept in the project notebook when you approve the delivery. Remove any that are wrong." : "Decisions you stated for the whole project. The project notebook is under Reports."}</p><Proposed notes={t.learned} drop={t.status === "needs_ceo" ? (index) => post("drop-note", { index }) : null} /></Block>}
       {talk.length > 0 && <Block title={`Conversation between employees: ${talk.length} of 8 messages`}>{talk.map((m) => <div key={m.id}><p className="text-sm font-semibold">{who(m.from)} to {who(m.to)}</p><Markdown>{m.text}</Markdown></div>)}</Block>}
       {(t.approach || t.research) && <Block title="Approach and research">{t.approach && <Markdown>{t.approach}</Markdown>}{t.research && <Labelled name="Research">{t.research}</Labelled>}</Block>}
       {!!t.answers?.length && <Block title="Decisions made before planning">{t.answers.map((a, i) => <Labelled key={i} name={a.question}>{a.answer}</Labelled>)}</Block>}
@@ -76,8 +80,8 @@ export function TaskView({ t, s, api, events, back }: { t: Task; s: State; api: 
     </>
   );
 }
-function Diff({ c, load, stamp }: { c: Task["changes"][number]; load: () => Promise<{ diff: string }>; stamp: string }) {
+function Diff({ c, tagged, load, stamp }: { c: Ordered; tagged: boolean; load: () => Promise<{ diff: string }>; stamp: string }) {
   const [open, setOpen] = useState(false), [text, setText] = useState("");
   useEffect(() => { if (open) load().then((d) => setText(d.diff || "Nothing to show. The working copy may have been deleted."), (e) => setText(e.message)); }, [open, stamp]);
-  return <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}><summary className="cursor-pointer wrap-anywhere">{c.path} <span className="text-good">+{c.added}</span> <span className="text-[#8f2a1d]">-{c.removed}</span></summary>{open && <pre className="mt-1 max-h-96 overflow-auto rounded bg-ink/6 p-2 text-xs leading-5">{text.split("\n").map((l, i) => <span key={i} className={`block ${l.startsWith("+") ? "bg-good/15" : l.startsWith("-") ? "bg-[#9b2f22]/12" : ""}`}>{l || " "}</span>)}</pre>}</details>;
+  return <details className="text-sm" onToggle={(e) => setOpen(e.currentTarget.open)}><summary className="cursor-pointer wrap-anywhere">{c.path} <span className="text-good">+{c.added}</span> <span className="text-[#8f2a1d]">-{c.removed}</span>{tagged && <span className="tag ml-2">{KIND[c.kindOf]}</span>}</summary>{open && <pre className="mt-1 max-h-96 overflow-auto rounded bg-ink/6 p-2 text-xs leading-5">{text.split("\n").map((l, i) => <span key={i} className={`block ${l.startsWith("+") ? "bg-good/15" : l.startsWith("-") ? "bg-[#9b2f22]/12" : ""}`}>{l || " "}</span>)}</pre>}</details>;
 }
