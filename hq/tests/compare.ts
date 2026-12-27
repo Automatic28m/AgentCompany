@@ -10,7 +10,7 @@ import { git, put, tmp } from "./helpers.ts";
 
 const [hq, label, out] = [resolve(process.argv[2] ?? "."), process.argv[3] ?? "current", resolve(process.argv[4] ?? "compare.jsonl")];
 const load = (f: string) => import(pathToFileURL(join(hq, f)).href);
-const { createCompany } = await load("server/company.ts"), { openStore } = await load("server/store.ts"), { startRun } = await load("server/runner.ts");
+const { createCompany, keepAwake } = await load("server/company.ts"), { openStore } = await load("server/store.ts"), { startRun } = await load("server/runner.ts");
 const { buildArgs, buildEnv, buildSettings } = await load("server/policy.ts"), { createPreflight } = await load("server/selftest.ts");
 
 const SIGNALS = `"""Signal features used by the fall detector."""
@@ -126,6 +126,7 @@ const agent = (s: AgentSpec) => {
   });
   return { done: run.done, stop: run.stop };
 };
+keepAwake(process.pid); // เครื่องที่พักระหว่างวัดทำให้งานหมดเวลาและผลใช้ไม่ได้
 let releases = 0;
 const c = createCompany({
   store, projects: [project], workspaces: home, data, drafts: tmp(), agent, preflight: createPreflight(store, { workspaces: home, protect: [project.root] }),
@@ -140,8 +141,8 @@ try {
   store.put("proposals", { id: "p", projectId: project.id, at: "", context: "", status: "open", recommended: 1, options: [] }); // ไม่ให้ PM เสนองานใหม่เองระหว่างวัด
   for (const [i, order] of ORDERS.entries()) {
     used = []; const t0 = Date.now(), quota0 = store.getMeta("quota")?.fiveHour ?? null, { id } = c.assign({ projectId: project.id, ...order, size: "s" }), t = (): Task => store.get("tasks", id)!;
-    await until(() => (t().status === "proposed" && /^Waiting for the CEO/.test(t().reason)) || ["failed", "needs_ceo"].includes(t().status));
-    const asked = t().questions?.length ?? 0; if (asked) { c.answerPlan(id, {}); await until(() => t().reason === "Waiting for the CEO to approve the plan" || t().status === "failed"); }
+    await until(() => (t().status === "proposed" && /^Waiting for the CEO/.test(t().reason)) || ["failed", "needs_ceo", "paused"].includes(t().status));
+    const asked = t().questions?.length ?? 0; if (asked) { c.answerPlan(id, {}); await until(() => t().reason === "Waiting for the CEO to approve the plan" || ["failed", "paused"].includes(t().status)); }
     if (t().status === "proposed") { c.approvePlan(id, {}); await until(() => ["needs_ceo", "failed", "paused"].includes(t().status)); }
     const x = t(), copy = join(home, id, "checked", "ai"), name = ["mean_power", "peak_to_mean", "quiet_periods"][i]!;
     const hidden = existsSync(copy) ? score(copy, name, i ? 0.5 : 0.1) : { "no result": false }, sum = (k: "input" | "cacheWrite" | "cacheRead" | "output" | "cost" | "turns") => used.reduce((n, u) => n + u[k], 0);
