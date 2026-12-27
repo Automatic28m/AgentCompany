@@ -1,9 +1,9 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { parseLine, type Parsed } from "./stream.ts";
-import type { Outcome, Quota } from "./types.ts";
+import type { Outcome, Quota, Tokens } from "./types.ts";
 
-export type RunResult = { outcome: Outcome; output: unknown; text: string };
+export type RunResult = { outcome: Outcome; output: unknown; text: string; usage?: Tokens };
 export type Run = { pid?: number | undefined; stop(): Promise<void>; done: Promise<RunResult> };
 export const killGroup = (pid: number | undefined, signal: NodeJS.Signals) => { try { if (pid) process.kill(-pid, signal); } catch { /* จบไปแล้ว */ } };
 
@@ -36,7 +36,7 @@ export function startRun(o: {
       const text = spawnError || result?.text || stderr.trim() || (code ? `The program exited with code ${code}` : "");
       const failed = !!spawnError || code !== 0 || !result || result.isError;
       const outcome: Outcome = forced ?? (!failed ? "completed" : /\/login|oauth|authenticat|not logged in|401/i.test(text) ? "auth" : /usage limit|limit reached|hit your|rate.?limit|out of .*usage/i.test(text) ? "usage_limit" : "error");
-      resolve({ outcome, output: result?.output ?? null, text });
+      resolve({ outcome, output: result?.output ?? null, text, ...(result?.usage ? { usage: result.usage } : {}) });
     };
     child.on("error", (e: NodeJS.ErrnoException) => { spawnError = e.code === "ENOENT" ? `Could not find ${o.bin ?? "claude"} or the working folder` : e.message; finish(1); });
     child.on("close", finish);

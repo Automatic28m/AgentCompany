@@ -1,8 +1,9 @@
-import type { EventKind, Quota } from "./types.ts";
+import type { EventKind, Quota, Tokens } from "./types.ts";
 
 export type Parsed = {
-  events: { kind: EventKind; text: string; data: unknown }[]; quota?: Quota; result?: { isError: boolean; text: string; output: unknown };
+  events: { kind: EventKind; text: string; data: unknown }[]; quota?: Quota; result?: { isError: boolean; text: string; output: unknown; usage?: Tokens };
 };
+const tokensOf = (u: any): Tokens => ({ input: Number(u.input_tokens) || 0, cacheWrite: Number(u.cache_creation_input_tokens) || 0, cacheRead: Number(u.cache_read_input_tokens) || 0, output: Number(u.output_tokens) || 0 });
 const clip = (s: unknown, n = 300) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
 function describe(name: string, input: any, cwd: string): string | null {
@@ -39,6 +40,6 @@ export function parseLine(line: string, cwd: string): Parsed {
       usingOverage: d.rate_limit_info.isUsingOverage === true, measuredAt: Math.floor(Date.now() / 1000),
     },
   };
-  if (d.type === "result") return { events, result: { isError: d.is_error === true, text: String(d.result ?? d.errors?.join?.(" ") ?? ""), output: d.structured_output ?? null } };
+  if (d.type === "result") return { events, result: { isError: d.is_error === true, text: String(d.result ?? d.errors?.join?.(" ") ?? ""), output: d.structured_output ?? null, ...(d.usage ? { usage: tokensOf(d.usage) } : {}) } };
   return { events };
 }
