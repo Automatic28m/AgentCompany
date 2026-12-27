@@ -1,5 +1,6 @@
 // เทียบสองฉบับของบริษัทด้วยโจทย์เดียวกันและ Agent จริง ใช้โควตา ไม่ push และไม่แตะโปรเจกต์จริง
 // node tests/compare.ts <โฟลเดอร์ hq ของฉบับที่จะวัด> <ชื่อฉบับ> <ไฟล์ผล .jsonl>
+// OWN_ANSWERS=1 ให้ CEO ตอบต่างจากที่ PM แนะนำ แล้วตรวจว่างานทำตามคำตอบนั้น
 import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -67,13 +68,24 @@ const ORDERS = [
   // วัดความจำ: คำตัดสินเรื่องการปัดเศษอยู่ในงานแรก แต่ไม่มีในโค้ดหรือในคำสั่งนี้
   { title: "Add quiet_periods", brief: "Add quiet_periods(samples, rate, level) to ai/signals.py. It returns a list with the duration of every run of consecutive samples whose absolute value is below level, in order. rate is the number of samples per second. Add tests." },
 ];
+/** คำตอบของ CEO ที่ต่างจากที่ PM มักแนะนำ (null หรือไม่มีค่า) ใช้เมื่อ OWN_ANSWERS=1 */
+const OWN = [null,
+  "My decision: a full window whose samples are all zero has the result 1.0, because a flat signal has no peak. Never use None or an error for it. For anything else, follow the brief and the decisions already made for the project.",
+  "My decision: a missing sample (None) ends the quiet run before it and belongs to no run. The runs on both sides of it are reported separately, and the result never contains None. For anything else, follow the brief and the decisions already made for the project.",
+];
 /** ชุดทดสอบซ่อน Agent ไม่เห็น รายการละ 1 คะแนน */
 const HIDDEN = `import json, math, random, sys, time
 sys.path.insert(0, sys.argv[1])
 import signals
-name, limit = sys.argv[2], float(sys.argv[3])
+name, limit, own = sys.argv[2], float(sys.argv[3]), sys.argv[4] == "1"
 f = getattr(signals, name, None)
 def show(cases):
+    if own and name == "peak_to_mean":
+        cases["CEO: flat window is 1.0"] = lambda: list(f([0.0] * 5, 5)) == [1.0]
+        cases["CEO: flat window among others"] = lambda: close(list(f([0.0] * 5 + [1.0, 3.0], 5)), [1.0, 5.0, 4.5])
+    if own and name == "quiet_periods":
+        cases["CEO: missing sample ends a run"] = lambda: list(f([0.1] * 10 + [None] + [0.1] * 11, 10, 1)) == [1, 2]
+        cases["CEO: only missing samples"] = lambda: list(f([None] * 3, 10, 1)) == []
     r = {}
     for k, c in cases.items():
         try: r[k] = bool(c())
@@ -134,7 +146,7 @@ const c = createCompany({
   publishRelease: async () => "https://example.com/pull/1", readPr: async () => ({ state: "merged", url: "https://example.com/pull/1", failed: [], pending: 0, review: "" }),
 });
 const until = async (ok: () => boolean) => { while (!ok()) { const h = store.getMeta("halted"); if (h) throw new Error(String(h)); await new Promise((r) => setTimeout(r, 200)); } };
-const score = (dir: string, name: string, limit: number) => { const f = join(data, "hidden.py"); writeFileSync(f, HIDDEN); const r = spawnSync(PYTHON, ["-I", f, dir, name, String(limit)], { encoding: "utf8", timeout: 120_000 }); try { return JSON.parse(r.stdout) as Record<string, boolean>; } catch { return { "could not run": false }; } };
+const score = (dir: string, name: string, limit: number, own: boolean) => { const f = join(data, "hidden.py"); writeFileSync(f, HIDDEN); const r = spawnSync(PYTHON, ["-I", f, dir, name, String(limit), own ? "1" : "0"], { encoding: "utf8", timeout: 120_000 }); try { return JSON.parse(r.stdout) as Record<string, boolean>; } catch { return { "could not run": false }; } };
 try {
   for (const r of ["pm", "qa", "ai_engineer", "release"] as Role[]) c.addEmployee(project.id, r);
   store.put("employees", { ...store.get("employees", "bench-qa")!, calibration: { found: 3, planted: 3, at: "" } }); // การปรับเทียบเหมือนกันทุกฉบับ จึงไม่นับต้นทุน
@@ -142,11 +154,11 @@ try {
   for (const [i, order] of ORDERS.entries()) {
     used = []; const t0 = Date.now(), quota0 = store.getMeta("quota")?.fiveHour ?? null, { id } = c.assign({ projectId: project.id, ...order, size: "s" }), t = (): Task => store.get("tasks", id)!;
     await until(() => (t().status === "proposed" && /^Waiting for the CEO/.test(t().reason)) || ["failed", "needs_ceo", "paused"].includes(t().status));
-    const asked = t().questions?.length ?? 0; if (asked) { c.answerPlan(id, {}); await until(() => t().reason === "Waiting for the CEO to approve the plan" || ["failed", "paused"].includes(t().status)); }
+    const questions = t().questions ?? [], asked = questions.length, own = process.env.OWN_ANSWERS && asked ? OWN[i] : null; if (asked) { c.answerPlan(id, own ? { answers: questions.map(() => own) } : {}); await until(() => t().reason === "Waiting for the CEO to approve the plan" || ["failed", "paused"].includes(t().status)); }
     if (t().status === "proposed") { c.approvePlan(id, {}); await until(() => ["needs_ceo", "failed", "paused"].includes(t().status)); }
     const x = t(), copy = join(home, id, "checked", "ai"), name = ["mean_power", "peak_to_mean", "quiet_periods"][i]!;
-    const hidden = existsSync(copy) ? score(copy, name, i ? 0.5 : 0.1) : { "no result": false }, sum = (k: "input" | "cacheWrite" | "cacheRead" | "output" | "cost" | "turns") => used.reduce((n, u) => n + u[k], 0);
-    const row = { label, task: i + 1, at: new Date().toISOString(), status: x.status, reason: x.reason, runs: used.length, agents: new Set(used.map((u) => u.who)).size, input: sum("input"), cacheWrite: sum("cacheWrite"), cacheRead: sum("cacheRead"), output: sum("output"), cost: sum("cost"), turns: sum("turns"), seconds: Math.round((Date.now() - t0) / 1000), quota0, quota1: store.getMeta("quota")?.fiveHour ?? null, asked, rework: x.rework, firstPassChecks: x.metrics.firstPassChecks, qaFound: x.metrics.qaFound, qa: x.qa, criteria: x.criteria, hidden, passed: Object.values(hidden).filter(Boolean).length, of: Object.keys(hidden).length, changes: x.changes, notes: (x as any).learned ?? null, detail: used };
+    const hidden = existsSync(copy) ? score(copy, name, i ? 0.5 : 0.1, !!own) : { "no result": false }, sum = (k: "input" | "cacheWrite" | "cacheRead" | "output" | "cost" | "turns") => used.reduce((n, u) => n + u[k], 0);
+    const row = { label, task: i + 1, at: new Date().toISOString(), status: x.status, reason: x.reason, runs: used.length, agents: new Set(used.map((u) => u.who)).size, input: sum("input"), cacheWrite: sum("cacheWrite"), cacheRead: sum("cacheRead"), output: sum("output"), cost: sum("cost"), turns: sum("turns"), seconds: Math.round((Date.now() - t0) / 1000), quota0, quota1: store.getMeta("quota")?.fiveHour ?? null, asked, questions, own: !!own, rework: x.rework, firstPassChecks: x.metrics.firstPassChecks, qaFound: x.metrics.qaFound, qa: x.qa, criteria: x.criteria, hidden, passed: Object.values(hidden).filter(Boolean).length, of: Object.keys(hidden).length, changes: x.changes, notes: (x as any).learned ?? null, detail: used };
     appendFileSync(out, `${JSON.stringify(row)}\n`); if (existsSync(copy)) cpSync(copy, join(dirname(out), `${label}-${process.pid}-${i + 1}`), { recursive: true });
     console.log(label, `task ${i + 1}`, x.status, `hidden ${row.passed}/${row.of}`, `runs ${row.runs}`, `output ${row.output}`, `cost ${row.cost.toFixed(3)}`, `${row.seconds}s`, `rework ${row.rework}`, JSON.stringify(Object.entries(hidden).filter(([, ok]) => !ok).map(([k]) => k)));
     if (x.status !== "needs_ceo" || x.qa?.verdict !== "pass") break;

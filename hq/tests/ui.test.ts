@@ -83,8 +83,8 @@ test("ผู้ที่มีชื่อในงานที่กำลั�
   const roles = ["pm", "qa", "ai_engineer", "release", "research", "cto"], employees = roles.map((role) => ({ id: role, projectId: "p", role, name: `${role} X`, title: role }));
   const make = (status: string, more = {}) => ({ employees, jobs: [{ taskId: "t", employeeId: "ai_engineer", kind: "work", status: "running", ctx: {} }], meetings: [], tasks: [{ id: "t", number: 5, projectId: "p", employeeId: "ai_engineer", status, stage: "work", size: "s", reason: "", researchQuestion: "", subtasks: [], changes: [], checks: [], qa: null, planApproved: true, rework: 0, ...more }] }) as never;
   const of = (s: never) => Object.fromEntries(employees.map((e) => [e.id, activityOf(e as never, s)])), run = make("running");
-  assert.deepEqual(of(run), { pm: "standby", qa: "standby", ai_engineer: "working", release: "standby", research: "idle", cto: "idle" });
-  assert.equal(dutyOf("qa", run)!.phase, "Test"); assert.equal(dutyOf("release", run)!.phase, "Deploy"); assert.equal(dutyOf("pm", run)!.phase, "Plan");
+  assert.deepEqual(of(run), { pm: "standby", qa: "standby", ai_engineer: "working", release: "idle", research: "idle", cto: "idle" }); // งานเล็กไม่ใช้ผู้เตรียมส่งมอบ
+  assert.equal(dutyOf("qa", run)!.phase, "Test"); assert.equal(dutyOf("release", make("running", { size: "m" }))!.phase, "Deploy"); assert.equal(dutyOf("pm", run)!.phase, "Plan");
   assert.equal(of(make("running", { size: "m" })).cto, "standby");
   for (const x of ["paused", "failed", "pr_open", "done", "cancelled"]) assert.equal(of(make(x)).qa, "idle", x);
 });

@@ -11,9 +11,9 @@ import { fakeProject, git, put, tmp } from "./helpers.ts";
 
 test("ไม่เริ่มแก้ไฟล์จนกว่า CEO อนุมัติแผน แล้วทำครบวงจรจนถึง PR", async () => {
   const o = office(); assign(o); await o.idle();
-  assert.deepEqual(o.kinds(), ["plan", "criteria"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().criteria[0]!.passed, false);
+  assert.deepEqual(o.kinds(), ["plan"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().criteria[0]!.passed, false);
   o.c.approvePlan(o.task().id, {}); await o.idle();
-  assert.deepEqual(o.kinds().slice(2), ["work", "qa", "release_note"]); assert.equal(o.task().status, "needs_ceo"); assert.equal(o.task().criteria[0]!.passed, true); assert.deepEqual(o.published, []);
+  assert.deepEqual(o.kinds().slice(1), ["work", "qa"]); assert.equal(o.task().status, "needs_ceo"); assert.equal(o.task().criteria[0]!.passed, true); assert.deepEqual(o.published, []);
   await assert.rejects(o.c.decide(o.task().id, { action: "push", hash: "old" })); assert.deepEqual(o.published, []);
   await o.c.decide(o.task().id, { action: "push", hash: "h1" }); assert.equal(o.task().status, "pr_open"); assert.deepEqual(o.published, ["h1"]);
   await o.c.pollPrs(); await o.idle(); assert.equal(o.task().status, "done"); assert.equal(existsSync(join(o.root, o.task().id)), false);
@@ -73,7 +73,7 @@ test("PM ถาม CEO ก่อนวางแผนได้รอบเดี
   assert.deepEqual(o.kinds(), ["plan"]); assert.equal(o.task().status, "proposed"); assert.equal(o.task().questions!.length, 2); assert.match(o.task().reason, /answer the PM/); assert.match(o.c.report("demo"), /Waiting for the CEO\n- #1/);
   assert.throws(() => o.c.approvePlan(o.task().id, {}), /isn't ready/);
   o.c.answerPlan(o.task().id, { answers: ["  ลดเสียงเตือนผิด ", " "] }); assert.throws(() => o.c.answerPlan(o.task().id, {}), /isn't waiting/); await o.idle();
-  assert.deepEqual(o.kinds(), ["plan", "plan", "criteria"]); assert.deepEqual(o.task().answers!.map((a) => a.answer), ["ลดเสียงเตือนผิด", "สัปดาห์หน้า"]); assert.deepEqual(o.task().questions, []);
+  assert.deepEqual(o.kinds(), ["plan", "plan"]); assert.deepEqual(o.task().answers!.map((a) => a.answer), ["ลดเสียงเตือนผิด", "สัปดาห์หน้า"]); assert.deepEqual(o.task().questions, []);
   assert.match(o.specs[1]!.prompt, /ลดเสียงเตือนผิด/); assert.match(o.specs[1]!.prompt, /questions must be empty/); assert.match(o.task().reason, /approve the plan/);
   o.c.approvePlan(o.task().id, {}); await o.idle(); const w = o.specs.find((s) => s.job.kind === "work")!; assert.match(readFileSync(join(w.cwd, "_company/TASK.md"), "utf8"), /สัปดาห์หน้า/);
 });
@@ -112,7 +112,7 @@ test("QA บอกผ่านแต่เกณฑ์ไม่ครบต้�
 });
 test("ตัวตรวจไม่ผ่านไม่เรียก QA", async () => {
   let n = 0; const o = office({}, { checksOk: () => ++n > 1 }); assign(o); await o.idle(); o.c.approvePlan(o.task().id, {}); await o.idle();
-  assert.deepEqual(o.kinds().slice(2), ["work", "work", "qa", "release_note"]); assert.equal(o.task().metrics.firstPassChecks, false);
+  assert.deepEqual(o.kinds().slice(1), ["work", "work", "qa"]); assert.equal(o.task().metrics.firstPassChecks, false);
 });
 test("แก้นอกขอบเขตต้องหยุด และ CEO อนุญาตเป็นรายไฟล์ได้", async () => {
   const o = office({ work: (s) => { put(s.cwd, { "ai/a.py": "x = 2\n", "web/b.js": "2\n" }); return { summary: "", remaining: [], message: null }; } });
@@ -150,7 +150,7 @@ test("สองโปรเจกต์: งาน คำถาม และร�
   o.c.addEmployee("other", "pm"); o.store.put("tasks", { ...structuredClone({ id: "other-1", number: 1, projectId: "other", title: "Foreign task", status: "done", reason: "", summary: "" }) } as any);
   assign(o); await o.idle(); o.c.approvePlan(o.store.get("tasks", "demo-1")!.id, {}); await o.idle();
   o.c.ask(o.emp("pm").id, "สรุป"); o.c.requestReport({ employeeId: o.emp("pm").id, topic: "สรุป" }); o.c.requestProposal("demo", ""); await o.idle();
-  assert.ok(o.specs.length >= 8, String(o.specs.length));
+  assert.ok(o.specs.length >= 6, String(o.specs.length));
   for (const s of o.specs) { assert.equal(s.job.projectId, "demo"); assert.doesNotMatch(s.prompt, /Other name|Other client|Foreign task/); assert.ok(!existsSync(join(s.cwd, "only-b.md"))); assert.ok(s.readable.every((x) => !x.startsWith(also.root))); }
   assert.deepEqual([o.project, also].map(look), before);
   const n = o.specs.length; o.c.ask("other-pm", "summary"); await o.idle();

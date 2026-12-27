@@ -26,20 +26,18 @@ const str = { type: "string" }, bool = { type: "boolean" }, int = { type: "integ
 const list = (items: object, maxItems?: number) => ({ type: "array", items, ...(maxItems ? { maxItems } : {}) });
 const obj = (properties: Record<string, object>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const role = { type: "string", enum: Object.keys(ROLES) };
-const learned = list(obj({ kind: { type: "string", enum: ["decision", "tried", "open"] }, text: str, evidence: str }), 6);
 const verdict = {
   criteria: list(obj({ index: int, passed: bool, evidence: str })),
   findings: list(obj({ category: { type: "string", enum: ["logic", "tests", "security", "performance", "scope", "docs", "style"] }, file: str, line: int, text: str })),
   verdict: { type: "string", enum: ["pass", "fail"] }, summary: str,
 };
-const review = list(obj({ file: str, level: { type: "string", enum: ["core", "feature", "isolated"] }, why: str }));
 export const SCHEMAS: Record<Exclude<JobKind, "checks" | "prepare">, object> = {
   hire: obj({ positions: list(obj({ role, reason: str, qualification: str, model: { type: "string", enum: Object.keys(MODELS) }, writable: list(str) })) }),
-  calibrate: obj(verdict), qa: obj({ ...verdict, review, simpler: str }),
-  plan: obj({ questions: list(obj({ question: str, why: str, recommended: str }), 5), summary: str, assignee: { type: "string", enum: ["ai_engineer", "software_engineer", "writer"] }, steps: list(obj({ title: str, detail: str }), 7), criteria: list(str, 8), research_question: str, risks: str, subtasks: list(obj({ title: str, brief: str }), 5) }),
+  calibrate: obj(verdict), qa: obj(verdict),
+  plan: obj({ project_rules: list(str, 6), questions: list(obj({ question: str, why: str, recommended: str }), 5), summary: str, assignee: { type: "string", enum: ["ai_engineer", "software_engineer", "writer"] }, steps: list(obj({ title: str, detail: str }), 7), criteria: list(str, 8), research_question: str, risks: str, subtasks: list(obj({ title: str, brief: str }), 5) }),
   criteria: obj({ criteria: list(str, 8), note: str }),
   research: obj({ summary: str, sources: list(str) }), design: obj({ approach: str, concerns: str }),
-  work: obj({ summary: str, remaining: list(str), message: { anyOf: [{ type: "null" }, obj({ to: role, type: { type: "string", enum: ["ask", "dispute", "blocked"] }, text: str })] }, notes: learned }),
+  work: obj({ summary: str, remaining: list(str), message: { anyOf: [{ type: "null" }, obj({ to: role, type: { type: "string", enum: ["ask", "dispute", "blocked"] }, text: str })] } }),
   release_note: obj({ branch: str, title: str, body: str, commit_message: str }),
   reply: obj({ answer: str, needs_ceo: bool }), arbitrate: obj({ decision: str, escalate: bool }),
   propose: obj({ options: list(obj({ title: str, goal: str, evidence: str, reason: str, cost: str, risk: str }), 3), recommended: int }),
