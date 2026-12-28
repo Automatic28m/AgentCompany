@@ -8,6 +8,8 @@ export type CompanyEvent = {
 export type Check = { name: string; path: string; setup?: string; run: string; baseline?: string };
 /** โฟลเดอร์นอก repo ที่ CEO เปิดให้พนักงานอ่าน summarise คือช่องใน metadata ที่ระบบนับให้ */
 export type SharedFolder = { path: string; kind: "documents" | "dataset"; summarise?: string[] };
+/** แท็บของ Google Sheet ที่ CEO เปิดให้พนักงานอ่านเป็นสำเนา */
+export type GoogleSheet = { name: string; id: string; tabs: { name: string; gid: string }[] };
 export type Project = {
   id: string; name: string; client: string; root: string; repo: string; baseBranch: string;
   readFirst: string[]; readFirstOutsideRepo: string[]; checks: Check[]; targets: unknown;
@@ -16,6 +18,7 @@ export type Project = {
   /** false เฉพาะโปรเจกต์ที่ CEO ยกเว้นตัวตรวจ PR ของทีม */
   teamGuard?: boolean;
   sharedFolders?: SharedFolder[];
+  googleSheets?: GoogleSheet[];
 };
 export type Employee = {
   id: string; projectId: string; role: Role; name: string; title: string; academy: string; model: string; degree: string;

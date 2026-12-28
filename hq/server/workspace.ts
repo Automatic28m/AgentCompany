@@ -27,6 +27,31 @@ export function listWorkspaces(root: string): string[] {
   return existsSync(root) ? readdirSync(root).filter((d) => existsSync(join(root, d, MARKER))) : [];
 }
 
+/** เขียนไฟล์ของ commit ลงทุกโฟลเดอร์ที่ระบุ คืนรายชื่อไฟล์ที่ถูกปิดบัง ซึ่งแก้ไม่ได้ */
+function exportTree(project: Project, repo: string, commit: string, dirs: string[]): string[] {
+  const files = git(repo, ["ls-tree", "-r", "-z", "--long", commit]).toString().split("\0").filter(Boolean).flatMap((line) => {
+    const tab = line.indexOf("\t"), path = line.slice(tab + 1), [mode, type, sha, size] = line.slice(0, tab).split(/\s+/);
+    const ok = type === "blob" && mode !== "120000" && !isDenied(project, path) && !SKIP_BINARY.test(path) && !path.startsWith("_company/");
+    return ok ? [{ path, sha: sha!, size: Number(size), exec: mode === "100755" }] : [];
+  });
+  const readOnly: string[] = [];
+  while (files.length) {
+    const batch: typeof files = [];
+    for (let bytes = 0; files.length && (batch.length === 0 || bytes + files[0]!.size < 16e6);) { bytes += files[0]!.size; batch.push(files.shift()!); }
+    const out = git(repo, ["cat-file", "--batch"], batch.map((f) => f.sha).join("\n") + "\n");
+    let at = 0;
+    for (const f of batch) {
+      const start = out.indexOf(10, at) + 1;
+      let data: Buffer = out.subarray(start, start + f.size); at = start + f.size + 1;
+      if (/\.(md|txt)$/i.test(f.path)) {
+        const text = data.toString("utf8"), masked = redact(text);
+        if (masked !== text) { data = Buffer.from(masked); readOnly.push(f.path); }
+      }
+      for (const to of dirs) write(join(to, f.path), data, f.exec ? 0o755 : undefined);
+    }
+  }
+  return readOnly;
+}
 export function createWorkspace(o: { project: Project; repo: string; ref: string; taskId: string; brief: string; root: string; freeBytes?: number }): Workspace {
   const { project, repo, taskId, root } = o;
   requireDrive(root); requireDrive(repo);
@@ -41,27 +66,7 @@ export function createWorkspace(o: { project: Project; repo: string; ref: string
   rmSync(temp, { recursive: true, force: true });
   try {
     const baseCommit = git(repo, ["rev-parse", "--verify", `${o.ref}^{commit}`]).toString().trim();
-    const files = git(repo, ["ls-tree", "-r", "-z", "--long", baseCommit]).toString().split("\0").filter(Boolean).flatMap((line) => {
-      const tab = line.indexOf("\t"), path = line.slice(tab + 1), [mode, type, sha, size] = line.slice(0, tab).split(/\s+/);
-      const ok = type === "blob" && mode !== "120000" && !isDenied(project, path) && !SKIP_BINARY.test(path) && !path.startsWith("_company/");
-      return ok ? [{ path, sha: sha!, size: Number(size), exec: mode === "100755" }] : [];
-    });
-    const readOnly: string[] = [];
-    while (files.length) {
-      const batch: typeof files = [];
-      for (let bytes = 0; files.length && (batch.length === 0 || bytes + files[0]!.size < 16e6);) { bytes += files[0]!.size; batch.push(files.shift()!); }
-      const out = git(repo, ["cat-file", "--batch"], batch.map((f) => f.sha).join("\n") + "\n");
-      let at = 0;
-      for (const f of batch) {
-        const start = out.indexOf(10, at) + 1;
-        let data: Buffer = out.subarray(start, start + f.size); at = start + f.size + 1;
-        if (/\.(md|txt)$/i.test(f.path)) {
-          const text = data.toString("utf8"), masked = redact(text);
-          if (masked !== text) { data = Buffer.from(masked); readOnly.push(f.path); }
-        }
-        for (const side of ["base", "work"]) write(join(temp, side, f.path), data, f.exec ? 0o755 : undefined);
-      }
-    }
+    const readOnly = exportTree(project, repo, baseCommit, [join(temp, "base"), join(temp, "work")]);
     for (const f of project.readFirstOutsideRepo) {
       const from = join(project.root, f);
       if (existsSync(from) && !isDenied(project, f)) write(join(temp, "work/_company/context", f), redact(readFileSync(from, "utf8")));
@@ -134,6 +139,35 @@ export function listChanges(ws: Workspace): Change[] {
     out.push({ path, kind, added: added ?? 0, removed: removed ?? 0 });
   }
   return out;
+}
+/** ย้ายงานที่ทำค้างไว้มาอยู่บนฉบับล่าสุด รวมทีละไฟล์ จุดที่ชนกันมีเครื่องหมายของ Git ให้วิศวกรแก้ */
+export function updateWorkspace(o: { project: Project; repo: string; ref: string; root: string; ws: Workspace }): { ws: Workspace; moved: boolean; conflicts: string[] } {
+  const { ws } = o, latest = git(o.repo, ["rev-parse", "--verify", `${o.ref}^{commit}`]).toString().trim(), conflicts: string[] = [];
+  if (latest === ws.baseCommit) return { ws, moved: false, conflicts };
+  const temp = join(o.root, `.tmp-${ws.taskId}`), base = join(temp, "base"), work = join(temp, "work"); rmSync(temp, { recursive: true, force: true });
+  try {
+    const readOnly = exportTree(o.project, o.repo, latest, [base, work]);
+    for (const c of listChanges(ws)) {
+      const was = join(ws.base, c.path), mine = join(ws.work, c.path), theirs = join(base, c.path), to = join(work, c.path), there = existsSync(theirs);
+      const untouched = c.kind === "added" ? !there : there && same(was, theirs);
+      if (c.kind === "deleted") { if (untouched) rmSync(to); else if (there) conflicts.push(c.path); continue; }
+      if (!untouched && there && !c.link && same(mine, theirs)) continue;
+      if (!untouched && there && !c.link) {
+        const r = spawnSync("git", ["merge-file", "-p", "-L", "your work", "-L", "before", "-L", "latest", mine, c.kind === "added" ? "/dev/null" : was, theirs], { cwd: ws.dir, env: gitEnv, maxBuffer: 1 << 28 });
+        if (r.status !== null && r.status >= 0 && r.status < 128) { if (r.status) conflicts.push(c.path); writeFileSync(to, r.stdout); continue; }
+      }
+      if (!untouched) conflicts.push(c.path);
+      mkdirSync(dirname(to), { recursive: true }); rmSync(to, { force: true }); cpSync(mine, to, { verbatimSymlinks: true });
+    }
+    if (existsSync(join(ws.work, "_company"))) cpSync(join(ws.work, "_company"), join(work, "_company"), { recursive: true, verbatimSymlinks: true });
+    const next: Workspace = { ...ws, baseCommit: latest, readOnly, deniedPaths: o.project.deniedPaths, deniedExcept: o.project.deniedExcept }, marker = JSON.stringify(next);
+    // สลับทั้งสองโฟลเดอร์แล้วจึงบันทึก หากสลับไม่สำเร็จให้คืนของเดิม
+    renameSync(ws.base, join(temp, "old-base"));
+    try { renameSync(ws.work, join(temp, "old-work")); renameSync(base, ws.base); renameSync(work, ws.work); writeFileSync(join(ws.dir, MARKER), marker); }
+    catch (e) { for (const [old, at] of [["old-base", ws.base], ["old-work", ws.work]] as const) if (existsSync(join(temp, old))) { rmSync(at, { recursive: true, force: true }); renameSync(join(temp, old), at); } throw e; }
+    thaw(next); rmSync(temp, { recursive: true, force: true });
+    return { ws: next, moved: true, conflicts };
+  } catch (e) { rmSync(temp, { recursive: true, force: true }); throw e; }
 }
 // ไฟล์นี้ซ่อนความเปลี่ยนแปลงจากตัวตรวจได้ จึงต้องให้ CEO อนุญาตเป็นรายไฟล์
 const HIDES = /(^|\/)\.git(attributes|modules)$/i;

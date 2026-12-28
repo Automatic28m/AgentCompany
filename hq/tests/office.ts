@@ -23,7 +23,7 @@ export const DEFAULT: Partial<Record<JobKind, Reply>> = {
 };
 export const release = (n = 1): Release => ({ hash: `h${n}`, commit: "c", base: "b", branch: "fix/ai-x", title: "t", body: "b", author: "a", scans: [{ name: "s", ok: true, detail: "" }] });
 
-export function office(replies: Partial<Record<JobKind, Reply>> = {}, o: { hire?: Role[]; checksOk?: () => boolean; envAt?: string; renderPdf?: (html: string, file: string) => Promise<void>; onEnv?: (r: string) => void; owned?: string[]; also?: Project; guide?: () => { name: string; text: string } | null } = {}) {
+export function office(replies: Partial<Record<JobKind, Reply>> = {}, o: { hire?: Role[]; checksOk?: () => boolean; envAt?: string; renderPdf?: (html: string, file: string) => Promise<void>; onEnv?: (r: string) => void; owned?: string[]; also?: Project; guide?: () => { name: string; text: string } | null; fetchSheet?: (id: string, gid: string) => Promise<string> } = {}) {
   const project = fakeProject(), store = openStore(":memory:"), specs: AgentSpec[] = [], published: string[] = [], root = tmp();
   if (o.owned) project.areas.ownedByCeo = o.owned;
   let releases = 0; if (o.envAt) symlinkSync(o.envAt, join(root, "_env"));
@@ -33,7 +33,7 @@ export function office(replies: Partial<Record<JobKind, Reply>> = {}, o: { hire?
       return { done: Promise.resolve(v.outcome ? v : { outcome: "completed", output: v, text: "" }), stop: async () => {} }; },
     prepareEnv: async (x) => { o.onEnv?.(x.envRoot); return new Map(); }, runChecks: async () => [{ name: "ai-tests", ok: o.checksOk?.() ?? true, before: "", after: "", detail: "log" }],
     prepareRelease: async () => ({ release: release(++releases), clone: "/clone", moved: false }),
-    reportGuide: o.guide ?? (() => null), renderPdf: o.renderPdf ?? (async (_, f) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "%PDF-"); }),
+    ...(o.fetchSheet ? { fetchSheet: o.fetchSheet } : {}), reportGuide: o.guide ?? (() => null), renderPdf: o.renderPdf ?? (async (_, f) => { mkdirSync(join(f, ".."), { recursive: true }); writeFileSync(f, "%PDF-"); }),
     publishRelease: async (x) => { if (x.approvedHash !== x.release.hash) throw new Error("เปลี่ยนไปหลังอนุมัติ"); published.push(x.release.hash); return "https://github.com/o/r/pull/7"; },
     readPr: async () => ({ state: "merged", url: "https://github.com/o/r/pull/7", failed: [], pending: 0, review: "" }),
   });

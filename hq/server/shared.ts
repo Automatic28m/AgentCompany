@@ -14,7 +14,7 @@ const TEXT = new Set([".py", ".md", ".txt", ".csv", ".json", ".ipynb", ".html", 
 const MAX_TEXT = 2e6, MAX_READ = 50e6, VERSION = 3;
 const DATA_URI = /data:[\w/+.-]+;base64,[A-Za-z0-9+/=]+/g, IPYNB_IMAGE = /("image\/[\w+.-]+"\s*:\s*)"[^"]*"/g;
 const MAC = /(?<![0-9a-f:])(?:[0-9a-f]{2}:){5}[0-9a-f]{2}(?![0-9a-f:])/gi, KEYS = /("(?:tx_ssid|ssid|by|location)"\s*:\s*)"(?:[^"\\]|\\.)*"/g;
-const clean = (text: string) => redact(text.replace(DATA_URI, "[image]").replace(IPYNB_IMAGE, '$1"[image]"')).replace(MAC, "[redacted]").replace(KEYS, '$1"[redacted]"');
+export const clean = (text: string) => redact(text.replace(DATA_URI, "[image]").replace(IPYNB_IMAGE, '$1"[image]"')).replace(MAC, "[redacted]").replace(KEYS, '$1"[redacted]"');
 
 /** cp -c ใช้เนื้อไฟล์ร่วมกับต้นฉบับจนกว่าฝ่ายใดจะเปลี่ยน จึงเร็วและไม่กินพื้นที่ ส่วนคำสั่งคัดลอกของ Node คัดลอกจริงทั้งหมด */
 const cloneTo = (dir: string, from: string[]) => { for (let i = 0; i < from.length; i += 500) execFileSync("/bin/cp", ["-cR", ...from.slice(i, i + 500), dir], { stdio: ["ignore", "ignore", "pipe"] }); };

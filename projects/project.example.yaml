@@ -34,6 +34,14 @@ permissions:
 #   - { path: reports, kind: documents }
 #   - { path: data, kind: dataset, summarise: [label] }
 
+# Optional: tabs of a Google Sheet that employees may read as copies. List only the tabs they need.
+# The sheet must be shared as "Anyone with the link: Viewer". id is the part of the link after /d/,
+# and the number of each tab is the gid at the end of the link when that tab is open.
+# google_sheets:
+#   - name: Project log
+#     id: your-google-sheet-id
+#     tabs: { Runs: 0, Results: 123456789 }
+
 quality_targets: {}
 
 checks:                        # run in a sandbox without network access; setup may install packages

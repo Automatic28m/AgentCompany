@@ -1,13 +1,21 @@
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { parse } from "yaml";
-import type { Project, SharedFolder } from "./types.ts";
+import type { GoogleSheet, Project, SharedFolder } from "./types.ts";
 
 function sharedOf(list: any, file: string): SharedFolder[] {
   return (list ?? []).map((x: any) => {
     const path = String(x?.path ?? "").replace(/\/+$/, "");
     if (!path || path.startsWith("/") || path.split("/").some((s) => ["", ".", ".."].includes(s)) || !["documents", "dataset"].includes(x.kind)) throw new Error(`Invalid shared folder: ${JSON.stringify(x)} (${file})`);
     return { path, kind: x.kind, ...(x.summarise ? { summarise: x.summarise.map(String) } : {}) };
+  });
+}
+const SAFE = /^[\p{L}\p{M}\p{N}_-][\p{L}\p{M}\p{N}_ .-]{0,59}$/u; // ชื่อนี้กลายเป็นชื่อไฟล์
+function sheetsOf(list: any, file: string): GoogleSheet[] {
+  return (list ?? []).map((x: any) => {
+    const tabs = Object.entries(x?.tabs ?? {}).map(([name, gid]) => ({ name, gid: String(gid) }));
+    if (!SAFE.test(x?.name ?? "") || !/^[\w-]{20,}$/.test(x.id ?? "") || !tabs.length || tabs.some((t) => !SAFE.test(t.name) || !/^\d+$/.test(t.gid))) throw new Error(`Invalid Google Sheet: ${JSON.stringify(x)} (${file})`);
+    return { name: x.name, id: x.id, tabs };
   });
 }
 export function loadProject(file: string): Project {
@@ -22,7 +30,7 @@ export function loadProject(file: string): Project {
     areas: { ownedByCeo: need("areas.owned_by_ceo"), ownedByTeammates: need("areas.owned_by_teammates"), shared: need("areas.shared") },
     deniedPaths: need("permissions.denied_paths"), deniedExcept: y.permissions.denied_paths_except ?? [],
     client: String(y.client ?? ""), readFirst: y.read_first ?? [], readFirstOutsideRepo: y.read_first_outside_repo ?? [],
-    checks: y.checks ?? [], targets: y.quality_targets ?? {}, teamGuard: y.team_pr_guard !== false, sharedFolders: sharedOf(y.shared_folders, file),
+    checks: y.checks ?? [], targets: y.quality_targets ?? {}, teamGuard: y.team_pr_guard !== false, sharedFolders: sharedOf(y.shared_folders, file), googleSheets: sheetsOf(y.google_sheets, file),
   };
 }
 
